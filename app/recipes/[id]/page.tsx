@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   Info,
 } from "lucide-react";
+import { FavoriteButton } from "@/components/favorite-button";
 import type { Recipe } from "@/lib/services/themealdb";
 import type { RecipeNutrition } from "@/lib/nutrition";
 import type { DrinkSummary } from "@/lib/services/thecocktaildb";
@@ -136,9 +137,19 @@ function RecipeDetailContent({ params }: PageProps) {
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              {recipe.category && <Badge variant="secondary">{recipe.category}</Badge>}
-              {recipe.area && <Badge variant="outline">{recipe.area} Cuisine</Badge>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {recipe.category && <Badge variant="secondary">{recipe.category}</Badge>}
+                {recipe.area && <Badge variant="outline">{recipe.area} Cuisine</Badge>}
+              </div>
+              <FavoriteButton
+                recipeId={recipe.id}
+                title={recipe.title}
+                image={recipe.image}
+                showText
+                variant="outline"
+                size="sm"
+              />
             </div>
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{recipe.title}</h1>
           </div>

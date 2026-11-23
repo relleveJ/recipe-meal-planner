@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight } from "lucide-react";
+import { FavoriteButton } from "@/components/favorite-button";
 
 type RecipeItem = {
   id: string;
@@ -201,13 +202,20 @@ export default function RecipesPage() {
                       </CardDescription>
                     )}
                   </CardHeader>
-                  <CardFooter className="p-4 pt-2">
-                    <Link href={`/recipes/${item.id}`} className="w-full">
-                      <Button variant="outline" size="sm" className="w-full justify-between gap-1">
+                  <CardFooter className="flex items-center gap-2 p-4 pt-2">
+                    <Link href={`/recipes/${item.id}`} className="flex-1">
+                      <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
                         <span>View Recipe</span>
                         <ArrowRight className="size-3.5" />
                       </Button>
                     </Link>
+                    <FavoriteButton
+                      recipeId={item.id}
+                      title={item.title}
+                      image={item.image}
+                      size="icon-sm"
+                      variant="ghost"
+                    />
                   </CardFooter>
                 </Card>
               ))}
