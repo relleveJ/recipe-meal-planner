@@ -1,8 +1,701 @@
-export default function Page() {
+"use client";
+
+import { useEffect, useState, useCallback, Suspense } from "react";
+import Link from "next/link";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Move,
+  Repeat,
+  Scale,
+  Flame,
+  AlertTriangle,
+  Loader2,
+  Search,
+} from "lucide-react";
+import { toast } from "sonner";
+import { mondayOf, addDays, weekDates } from "@/lib/dates";
+import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import type { DayCalorieStatus } from "@/lib/planner-constants";
+
+type MealItem = {
+  id: string;
+  plan_date: string;
+  slot: "breakfast" | "lunch" | "dinner" | "snack";
+  recipe_id: string;
+  recipe_title: string;
+  servings: number;
+};
+
+type DayNutrition = {
+  date: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  status: DayCalorieStatus;
+};
+
+type WeekNutrition = {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+};
+
+const SLOTS = [
+  { value: "breakfast", label: "Breakfast" },
+  { value: "lunch", label: "Lunch" },
+  { value: "dinner", label: "Dinner" },
+  { value: "snack", label: "Snack" },
+] as const;
+
+function getInitialMonday(): string {
+  if (typeof window === "undefined") return "2026-11-23";
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return mondayOf(`${y}-${m}-${day}`);
+}
+
+function PlannerContent() {
+  // Current active Monday date (computed in browser on mount)
+  const [currentMonday, setCurrentMonday] = useState<string>(getInitialMonday);
+
+  const [items, setItems] = useState<MealItem[]>([]);
+  const [daysNutrition, setDaysNutrition] = useState<DayNutrition[]>([]);
+  const [weekNutrition, setWeekNutrition] = useState<WeekNutrition>({
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  });
+  const [calorieGoal, setCalorieGoal] = useState<number | null>(null);
+  const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refreshPlan = useCallback(() => {
+    setLoading(true);
+    setRefreshKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!currentMonday) return;
+    let active = true;
+
+    async function loadData() {
+      try {
+        const [planRes, nutRes] = await Promise.all([
+          fetch(`/api/v1/meal-plans?week=${currentMonday}`),
+          fetch(`/api/v1/meal-plans/nutrition?week=${currentMonday}`),
+        ]);
+
+        if (!active) return;
+
+        if (planRes.ok) {
+          const planData = await planRes.json();
+          setItems(planData.items ?? []);
+        }
+
+        if (nutRes.ok) {
+          const nutData = await nutRes.json();
+          setDaysNutrition(nutData.days ?? []);
+          setWeekNutrition(nutData.week ?? { calories: 0, protein: 0, carbs: 0, fat: 0 });
+          setCalorieGoal(nutData.goal ?? null);
+          setIncompleteRecipes(nutData.incomplete ?? []);
+        }
+      } catch {
+        if (active) toast.error("Failed to load meal planner");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      active = false;
+    };
+  }, [currentMonday, refreshKey]);
+
+  // Edit / Move / Replace Dialog States
+  const [editingItem, setEditingItem] = useState<MealItem | null>(null);
+  const [editAction, setEditAction] = useState<"move" | "replace" | "servings" | null>(null);
+  const [targetDate, setTargetDate] = useState("");
+  const [targetSlot, setTargetSlot] = useState<"breakfast" | "lunch" | "dinner" | "snack">("dinner");
+  const [targetServings, setTargetServings] = useState("1");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [replaceResults, setReplaceResults] = useState<{ id: string; title: string }[]>([]);
+  const [selectedReplaceRecipe, setSelectedReplaceRecipe] = useState<{ id: string; title: string } | null>(null);
+  const [savingAction, setSavingAction] = useState(false);
+
+  // Week navigation
+  function handlePrevWeek() {
+    setCurrentMonday((prev) => addDays(prev, -7));
+  }
+
+  function handleNextWeek() {
+    setCurrentMonday((prev) => addDays(prev, 7));
+  }
+
+  function handleThisWeek() {
+    const todayStr = new Date().toISOString().split("T")[0];
+    setCurrentMonday(mondayOf(todayStr));
+  }
+
+  // Delete item
+  async function handleDeleteItem(id: string, title: string) {
+    try {
+      const res = await fetch(`/api/v1/meal-plans/items/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to remove item");
+      toast.success(`Removed "${title}" from plan`);
+      refreshPlan();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to remove item";
+      toast.error(msg);
+    }
+  }
+
+  // Open Edit Modals
+  function openMoveDialog(item: MealItem) {
+    setEditingItem(item);
+    setEditAction("move");
+    setTargetDate(item.plan_date);
+    setTargetSlot(item.slot);
+  }
+
+  function openServingsDialog(item: MealItem) {
+    setEditingItem(item);
+    setEditAction("servings");
+    setTargetServings(String(item.servings));
+  }
+
+  function openReplaceDialog(item: MealItem) {
+    setEditingItem(item);
+    setEditAction("replace");
+    setReplaceQuery("");
+    setReplaceResults([]);
+    setSelectedReplaceRecipe(null);
+  }
+
+  // Search for Replace
+  async function handleReplaceSearch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!replaceQuery.trim()) return;
+    try {
+      const res = await fetch(`/api/v1/recipes?q=${encodeURIComponent(replaceQuery.trim())}`);
+      const data = await res.json();
+      setReplaceResults(data.recipes ?? []);
+    } catch {
+      toast.error("Failed to search recipes");
+    }
+  }
+
+  // Submit Edit Actions
+  async function handleSaveAction() {
+    if (!editingItem || !editAction) return;
+    setSavingAction(true);
+
+    try {
+      const body: Record<string, unknown> = {};
+
+      if (editAction === "move") {
+        body.date = targetDate;
+        body.slot = targetSlot;
+      } else if (editAction === "servings") {
+        const s = parseFloat(targetServings);
+        if (isNaN(s) || s <= 0 || s > 20) {
+          toast.error("Servings must be between 0.1 and 20");
+          setSavingAction(false);
+          return;
+        }
+        body.servings = s;
+      } else if (editAction === "replace") {
+        if (!selectedReplaceRecipe) {
+          toast.error("Please choose a replacement recipe");
+          setSavingAction(false);
+          return;
+        }
+        body.recipeId = selectedReplaceRecipe.id;
+        body.recipeTitle = selectedReplaceRecipe.title;
+      }
+
+      const res = await fetch(`/api/v1/meal-plans/items/${encodeURIComponent(editingItem.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Failed to update item");
+      }
+
+      toast.success("Meal plan updated");
+      setEditingItem(null);
+      setEditAction(null);
+      refreshPlan();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update item";
+      toast.error(msg);
+    } finally {
+      setSavingAction(false);
+    }
+  }
+
+  const weekDatesList = currentMonday ? weekDates(currentMonday) : [];
+
+  // Status Badge Helper (with mandatory text label + color)
+  function renderStatusBadge(status: DayCalorieStatus) {
+    switch (status) {
+      case "under":
+        return (
+          <Badge variant="outline" className="border-blue-500/50 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-medium text-[11px]">
+            Under goal
+          </Badge>
+        );
+      case "near":
+        return (
+          <Badge variant="outline" className="border-green-500/50 bg-green-500/10 text-green-600 dark:text-green-400 font-medium text-[11px]">
+            Near goal
+          </Badge>
+        );
+      case "over":
+        return (
+          <Badge variant="outline" className="border-red-500/50 bg-red-500/10 text-red-600 dark:text-red-400 font-medium text-[11px]">
+            Over goal
+          </Badge>
+        );
+      case "no_goal":
+      default:
+        return (
+          <Badge variant="outline" className="border-muted-foreground/30 text-muted-foreground font-normal text-[11px]">
+            No goal set
+          </Badge>
+        );
+    }
+  }
+
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Weekly planner</h1>
-      <p className="mt-2 text-muted-foreground">TODO: FR-08, FR-09. 7-day grid with four meal slots and calorie goal colors.</p>
+    <main className="mx-auto max-w-7xl space-y-6 p-3 sm:p-6">
+      {/* Top Header & Navigation */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Weekly Planner</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Plan your meals for the week, assign slots, and monitor daily nutrition against your target.
+          </p>
+        </div>
+
+        {/* Week navigation bar */}
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
+            <ChevronLeft className="size-4" />
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleThisWeek}>
+            This Week
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
+            <ChevronRight className="size-4" />
+          </Button>
+          <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-xs font-semibold">
+            Week of {currentMonday || "..."}
+          </div>
+        </div>
+      </div>
+
+      {/* Incomplete nutrition notice if any */}
+      {incompleteRecipes.length > 0 && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold">Nutrition estimates incomplete: </span>
+            <span>
+              The following planned meals have unmatched or missing USDA nutrition data:{" "}
+              {incompleteRecipes.join(", ")}.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Weekly Totals Row Card (FR-09) */}
+      <Card className="bg-muted/30">
+        <CardHeader className="py-3 px-4 pb-1">
+          <CardTitle className="text-sm font-semibold flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Flame className="size-4 text-orange-500" />
+              <span>Weekly Nutrition Summary</span>
+            </span>
+            {calorieGoal ? (
+              <span className="text-xs font-normal text-muted-foreground">
+                Daily Goal: <strong className="text-foreground">{calorieGoal} kcal</strong>
+              </span>
+            ) : (
+              <Link href="/profile" className="text-xs text-primary underline underline-offset-2">
+                Set a daily calorie goal in your Profile
+              </Link>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="py-2 px-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-md border bg-card p-2 text-center">
+              <span className="text-xs text-muted-foreground">Total Calories</span>
+              <p className="text-lg font-bold">{weekNutrition.calories} kcal</p>
+            </div>
+            <div className="rounded-md border bg-card p-2 text-center">
+              <span className="text-xs text-muted-foreground">Total Protein</span>
+              <p className="text-lg font-bold">{weekNutrition.protein}g</p>
+            </div>
+            <div className="rounded-md border bg-card p-2 text-center">
+              <span className="text-xs text-muted-foreground">Total Carbs</span>
+              <p className="text-lg font-bold">{weekNutrition.carbs}g</p>
+            </div>
+            <div className="rounded-md border bg-card p-2 text-center">
+              <span className="text-xs text-muted-foreground">Total Fat</span>
+              <p className="text-lg font-bold">{weekNutrition.fat}g</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 7-Day Grid (Stacked cards on phones) */}
+      {loading || !currentMonday ? (
+        <div className="flex min-h-[40vh] items-center justify-center p-8">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-6 animate-spin" />
+            <span>Loading week plan...</span>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
+          {weekDatesList.map((dateStr) => {
+            const dayNutrition = daysNutrition.find((d) => d.date === dateStr) ?? {
+              date: dateStr,
+              calories: 0,
+              protein: 0,
+              carbs: 0,
+              fat: 0,
+              status: "no_goal" as DayCalorieStatus,
+            };
+
+            const dateObj = new Date(dateStr + "T00:00:00Z");
+            const dayName = dateObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+            const dayFormatted = dateObj.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+            return (
+              <Card key={dateStr} className="flex flex-col overflow-hidden border">
+                {/* Day Header with Calorie Totals and Status */}
+                <CardHeader className="bg-muted/40 p-3 pb-2.5 border-b">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-sm">{dayName}</p>
+                      <p className="text-xs text-muted-foreground">{dayFormatted}</p>
+                    </div>
+                    {renderStatusBadge(dayNutrition.status)}
+                  </div>
+                  <div className="pt-2 text-[11px] text-muted-foreground flex justify-between items-center border-t border-border/50">
+                    <span>
+                      <strong className="text-foreground">{dayNutrition.calories}</strong> kcal
+                    </span>
+                    <span>
+                      P: {dayNutrition.protein}g | C: {dayNutrition.carbs}g | F: {dayNutrition.fat}g
+                    </span>
+                  </div>
+                </CardHeader>
+
+                {/* 4 Meal Slots */}
+                <CardContent className="flex-1 p-2 space-y-3">
+                  {SLOTS.map(({ value: slotKey, label: slotLabel }) => {
+                    const slotItems = items.filter(
+                      (item) => item.plan_date === dateStr && item.slot === slotKey
+                    );
+
+                    return (
+                      <div key={slotKey} className="space-y-1.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                            {slotLabel}
+                          </span>
+                          <AddToPlanDialog
+                            defaultDate={dateStr}
+                            defaultSlot={slotKey}
+                            onSuccess={refreshPlan}
+                            trigger={
+                              <button
+                                type="button"
+                                className="flex size-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+                                aria-label={`Add ${slotLabel} on ${dayName}`}
+                              >
+                                <Plus className="size-3" />
+                              </button>
+                            }
+                          />
+                        </div>
+
+                        {slotItems.length === 0 ? (
+                          <div className="rounded-md border border-dashed border-border/60 p-2 text-center text-[11px] text-muted-foreground/60">
+                            Empty
+                          </div>
+                        ) : (
+                          slotItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="group rounded-md border bg-card p-2 text-xs shadow-2xs space-y-1.5"
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <Link
+                                  href={`/recipes/${item.recipe_id}`}
+                                  className="font-medium text-foreground hover:underline line-clamp-2"
+                                >
+                                  {item.recipe_title}
+                                </Link>
+                                <span className="shrink-0 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                  {item.servings}x
+                                </span>
+                              </div>
+
+                              {/* Item actions */}
+                              <div className="flex items-center justify-end gap-1 pt-1 border-t border-border/40">
+                                <button
+                                  type="button"
+                                  onClick={() => openServingsDialog(item)}
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  title="Change servings"
+                                  aria-label={`Change servings for ${item.recipe_title}`}
+                                >
+                                  <Scale className="size-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openMoveDialog(item)}
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  title="Move to another day or slot"
+                                  aria-label={`Move ${item.recipe_title}`}
+                                >
+                                  <Move className="size-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openReplaceDialog(item)}
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  title="Replace with another recipe"
+                                  aria-label={`Replace ${item.recipe_title}`}
+                                >
+                                  <Repeat className="size-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteItem(item.id, item.recipe_title)}
+                                  className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-muted"
+                                  title="Remove from plan"
+                                  aria-label={`Remove ${item.recipe_title}`}
+                                >
+                                  <Trash2 className="size-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Action Dialog: Move / Servings / Replace */}
+      <Dialog open={editAction !== null} onOpenChange={(o) => !o && setEditAction(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {editAction === "move" && "Move Meal"}
+              {editAction === "servings" && "Change Servings"}
+              {editAction === "replace" && "Replace Recipe"}
+            </DialogTitle>
+            <DialogDescription>
+              {editingItem && `Modifying "${editingItem.recipe_title}"`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Move Fields */}
+          {editAction === "move" && (
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="move-date">New Day</Label>
+                <Input
+                  id="move-date"
+                  type="date"
+                  value={targetDate}
+                  onChange={(e) => setTargetDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="move-slot">Meal Slot</Label>
+                <Select
+                  value={targetSlot}
+                  onValueChange={(val) => {
+                    if (val) setTargetSlot(val as "breakfast" | "lunch" | "dinner" | "snack");
+                  }}
+                >
+                  <SelectTrigger id="move-slot" className="w-full">
+                    <SelectValue placeholder="Select slot" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SLOTS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+
+          {/* Servings Fields */}
+          {editAction === "servings" && (
+            <div className="space-y-2 py-2">
+              <Label htmlFor="edit-servings">Servings (0.1 – 20)</Label>
+              <Input
+                id="edit-servings"
+                type="number"
+                step="0.5"
+                min="0.1"
+                max="20"
+                value={targetServings}
+                onChange={(e) => setTargetServings(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Replace Fields */}
+          {editAction === "replace" && (
+            <div className="space-y-3 py-2">
+              <Label htmlFor="search-replace">Search New Recipe</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="search-replace"
+                  type="text"
+                  placeholder="e.g. Pasta, Salad..."
+                  value={replaceQuery}
+                  onChange={(e) => setReplaceQuery(e.target.value)}
+                />
+                <Button type="button" variant="outline" size="sm" onClick={handleReplaceSearch}>
+                  <Search className="size-3.5" />
+                </Button>
+              </div>
+
+              {replaceResults.length > 0 && !selectedReplaceRecipe && (
+                <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                  {replaceResults.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSelectedReplaceRecipe(r)}
+                      className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                    >
+                      <span className="truncate">{r.title}</span>
+                      <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {selectedReplaceRecipe && (
+                <div className="rounded-lg border bg-muted/50 p-2.5 text-xs flex justify-between items-center">
+                  <span className="font-semibold">{selectedReplaceRecipe.title}</span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setSelectedReplaceRecipe(null)}
+                  >
+                    Change
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setEditAction(null)}
+              disabled={savingAction}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveAction}
+              disabled={
+                savingAction ||
+                (editAction === "replace" && !selectedReplaceRecipe)
+              }
+              className="gap-2"
+            >
+              {savingAction ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Confirm</span>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
+  );
+}
+
+export default function PlannerPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto flex min-h-[60vh] max-w-7xl items-center justify-center p-6">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-6 animate-spin" />
+            <span>Loading planner...</span>
+          </div>
+        </main>
+      }
+    >
+      <PlannerContent />
+    </Suspense>
   );
 }
