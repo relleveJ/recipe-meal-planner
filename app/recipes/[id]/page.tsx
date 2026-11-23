@@ -1,8 +1,340 @@
-export default function Page() {
+"use client";
+
+import { use, useEffect, useState, Suspense } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Utensils,
+  ExternalLink,
+  Flame,
+  Wheat,
+  Dna,
+  Droplet,
+  GlassWater,
+  AlertCircle,
+  Loader2,
+  ArrowLeft,
+  Info,
+} from "lucide-react";
+import type { Recipe } from "@/lib/services/themealdb";
+import type { RecipeNutrition } from "@/lib/nutrition";
+import type { DrinkSummary } from "@/lib/services/thecocktaildb";
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+};
+
+function RecipeDetailContent({ params }: PageProps) {
+  const { id } = use(params);
+
+  const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [nutrition, setNutrition] = useState<RecipeNutrition | null>(null);
+  const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadData() {
+      setLoading(true);
+      setError(null);
+      try {
+        // Fetch recipe and nutrition
+        const res = await fetch(`/api/v1/recipes/${encodeURIComponent(id)}`);
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error?.message || "Failed to load recipe");
+        }
+        const data = await res.json();
+        setRecipe(data.recipe);
+        setNutrition(data.nutrition);
+
+        // Fetch drink suggestions (FR-14)
+        try {
+          const drinkRes = await fetch(`/api/v1/suggestions/drinks?recipeId=${encodeURIComponent(id)}`);
+          if (drinkRes.ok) {
+            const drinkData = await drinkRes.json();
+            setDrinks(drinkData.drinks ?? []);
+          }
+        } catch {
+          // If drink call fails, hide the drink card without failing the page
+          setDrinks([]);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Recipe not found";
+        setError(msg);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadData();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <main className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center p-6">
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-6 animate-spin" />
+          <span className="text-base">Loading recipe details...</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !recipe) {
+    return (
+      <main className="mx-auto max-w-2xl p-6 py-12 text-center">
+        <div className="flex flex-col items-center gap-4">
+          <AlertCircle className="size-10 text-destructive" />
+          <h1 className="text-2xl font-bold">Recipe Not Found</h1>
+          <p className="text-muted-foreground">{error || "Could not find the requested recipe."}</p>
+          <Link href="/recipes">
+            <Button variant="outline" className="gap-2">
+              <ArrowLeft className="size-4" />
+              <span>Back to search</span>
+            </Button>
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Recipe details</h1>
-      <p className="mt-2 text-muted-foreground">TODO: FR-06, FR-14. Calls GET /api/v1/recipes/&#123;id&#125; and GET /api/v1/suggestions/drinks.</p>
+    <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
+      {/* Back button */}
+      <div>
+        <Link href="/recipes" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" />
+          <span>Back to recipes</span>
+        </Link>
+      </div>
+
+      {/* Header section */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 items-start">
+        {recipe.image && (
+          <div className="relative aspect-video sm:aspect-4/3 w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
+            <Image
+              src={recipe.image}
+              alt={recipe.title}
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover"
+              unoptimized
+            />
+          </div>
+        )}
+
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {recipe.category && <Badge variant="secondary">{recipe.category}</Badge>}
+              {recipe.area && <Badge variant="outline">{recipe.area} Cuisine</Badge>}
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{recipe.title}</h1>
+          </div>
+
+          {/* Source Link & Credit (FR-06) */}
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground pt-2">
+            <p>
+              Recipe data from{" "}
+              <a
+                href={recipe.source}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium underline underline-offset-4 text-foreground inline-flex items-center gap-1"
+              >
+                TheMealDB <ExternalLink className="size-3" />
+              </a>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Nutrition Card (FR-06) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Flame className="size-5 text-orange-500" />
+            <span>Nutrition per Serving</span>
+          </CardTitle>
+          <CardDescription>
+            Estimated for {nutrition?.servings ?? 4} servings from USDA FoodData Central.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {nutrition ? (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg border bg-card p-3 text-center">
+                  <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+                    <Flame className="size-3.5 text-orange-500" />
+                    <span>Calories</span>
+                  </div>
+                  <p className="mt-1 text-xl font-bold">{nutrition.perServing.calories}</p>
+                  <p className="text-[10px] text-muted-foreground">kcal</p>
+                </div>
+                <div className="rounded-lg border bg-card p-3 text-center">
+                  <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+                    <Dna className="size-3.5 text-blue-500" />
+                    <span>Protein</span>
+                  </div>
+                  <p className="mt-1 text-xl font-bold">{nutrition.perServing.protein}g</p>
+                  <p className="text-[10px] text-muted-foreground">per serving</p>
+                </div>
+                <div className="rounded-lg border bg-card p-3 text-center">
+                  <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+                    <Wheat className="size-3.5 text-amber-500" />
+                    <span>Carbs</span>
+                  </div>
+                  <p className="mt-1 text-xl font-bold">{nutrition.perServing.carbs}g</p>
+                  <p className="text-[10px] text-muted-foreground">per serving</p>
+                </div>
+                <div className="rounded-lg border bg-card p-3 text-center">
+                  <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+                    <Droplet className="size-3.5 text-red-500" />
+                    <span>Fat</span>
+                  </div>
+                  <p className="mt-1 text-xl font-bold">{nutrition.perServing.fat}g</p>
+                  <p className="text-[10px] text-muted-foreground">per serving</p>
+                </div>
+              </div>
+
+              {/* Excluded Ingredients List */}
+              {nutrition.missing && nutrition.missing.length > 0 && (
+                <div className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-foreground">
+                    Excluded from nutrition calculation (unmatched or non-gram measure):
+                  </p>
+                  <p>{nutrition.missing.join(", ")}</p>
+                </div>
+              )}
+
+              {/* Mandatory Medical Disclaimer (FR-06) */}
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Info className="size-3.5 shrink-0" />
+                <span>Estimates only, not medical advice.</span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+              <Info className="size-4 shrink-0 mt-0.5" />
+              <span>Nutrition data is temporarily unavailable for this recipe.</span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Ingredients & Instructions Grid */}
+      <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+        {/* Ingredients Column */}
+        <div className="space-y-4 md:col-span-1">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Utensils className="size-4 text-primary" />
+                <span>Ingredients</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y text-sm">
+                {recipe.ingredients.map((ing, i) => (
+                  <li key={i} className="flex justify-between py-2.5">
+                    <span className="font-medium text-foreground">{ing.name}</span>
+                    <span className="text-muted-foreground ml-2 text-right">{ing.measure}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Instructions Column */}
+        <div className="space-y-4 md:col-span-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Instructions</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recipe.instructions ? (
+                <div className="prose dark:prose-invert max-w-none text-sm leading-relaxed whitespace-pre-line text-foreground/90">
+                  {recipe.instructions}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No instructions provided.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Suggested Non-Alcoholic Drinks Card (FR-14) */}
+      {drinks.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <GlassWater className="size-5 text-blue-500" />
+              <span>Suggested Drink Pairing</span>
+            </CardTitle>
+            <CardDescription>
+              Refreshing non-alcoholic drinks to complement this meal from TheCocktailDB.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {drinks.map((drink) => (
+                <div
+                  key={drink.id}
+                  className="flex items-center gap-3 rounded-lg border bg-card p-3 shadow-xs"
+                >
+                  {drink.image && (
+                    <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                      <Image
+                        src={drink.image}
+                        alt={drink.name}
+                        fill
+                        sizes="56px"
+                        className="object-cover"
+                        unoptimized
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{drink.name}</p>
+                    <p className="text-xs text-muted-foreground">Non-Alcoholic</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </main>
+  );
+}
+
+export default function RecipeDetailPage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center p-6">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-6 animate-spin" />
+            <span className="text-base">Loading recipe details...</span>
+          </div>
+        </main>
+      }
+    >
+      <RecipeDetailContent params={params} />
+    </Suspense>
   );
 }
