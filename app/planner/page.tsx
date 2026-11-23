@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   ChevronLeft,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
   Loader2,
   Search,
   ShoppingCart,
+  ChefHat,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
@@ -179,7 +181,30 @@ function PlannerContent() {
   const [replaceQuery, setReplaceQuery] = useState("");
   const [replaceResults, setReplaceResults] = useState<{ id: string; title: string }[]>([]);
   const [selectedReplaceRecipe, setSelectedReplaceRecipe] = useState<{ id: string; title: string } | null>(null);
+  const [ownRecipesList, setOwnRecipesList] = useState<{ id: string; title: string }[]>([]);
+  const [loadingOwnRecipes, setLoadingOwnRecipes] = useState(false);
   const [savingAction, setSavingAction] = useState(false);
+
+  async function loadOwnRecipes() {
+    if (ownRecipesList.length > 0) return;
+    setLoadingOwnRecipes(true);
+    try {
+      const res = await fetch("/api/v1/my-recipes");
+      if (res.ok) {
+        const data = await res.json();
+        setOwnRecipesList(
+          (data.recipes ?? []).map((r: { recipe_id: string; title: string }) => ({
+            id: r.recipe_id,
+            title: r.title,
+          }))
+        );
+      }
+    } catch {
+      // Graceful
+    } finally {
+      setLoadingOwnRecipes(false);
+    }
+  }
 
   // Week navigation
   function handlePrevWeek() {
@@ -684,37 +709,8 @@ function PlannerContent() {
           {/* Replace Fields */}
           {editAction === "replace" && (
             <div className="space-y-3 py-2">
-              <Label htmlFor="search-replace">Search New Recipe</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="search-replace"
-                  type="text"
-                  placeholder="e.g. Pasta, Salad..."
-                  value={replaceQuery}
-                  onChange={(e) => setReplaceQuery(e.target.value)}
-                />
-                <Button type="button" variant="outline" size="sm" onClick={handleReplaceSearch}>
-                  <Search className="size-3.5" />
-                </Button>
-              </div>
-
-              {replaceResults.length > 0 && !selectedReplaceRecipe && (
-                <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
-                  {replaceResults.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setSelectedReplaceRecipe(r)}
-                      className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
-                    >
-                      <span className="truncate">{r.title}</span>
-                      <span className="text-muted-foreground ml-2 shrink-0">Select</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {selectedReplaceRecipe && (
+              <Label>Select Replacement Recipe</Label>
+              {selectedReplaceRecipe ? (
                 <div className="rounded-lg border bg-muted/50 p-2.5 text-xs flex justify-between items-center">
                   <span className="font-semibold">{selectedReplaceRecipe.title}</span>
                   <Button
@@ -725,6 +721,75 @@ function PlannerContent() {
                     Change
                   </Button>
                 </div>
+              ) : (
+                <Tabs defaultValue="search" className="w-full">
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="search">Search</TabsTrigger>
+                    <TabsTrigger value="own" onClick={loadOwnRecipes} className="gap-1.5">
+                      <ChefHat className="size-3.5" />
+                      <span>My Recipes</span>
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="search" className="space-y-2 pt-2">
+                    <div className="flex gap-2">
+                      <Input
+                        id="search-replace"
+                        type="text"
+                        placeholder="e.g. Pasta, Salad..."
+                        value={replaceQuery}
+                        onChange={(e) => setReplaceQuery(e.target.value)}
+                      />
+                      <Button type="button" variant="outline" size="sm" onClick={handleReplaceSearch}>
+                        <Search className="size-3.5" />
+                      </Button>
+                    </div>
+
+                    {replaceResults.length > 0 && (
+                      <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                        {replaceResults.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedReplaceRecipe(r)}
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                          >
+                            <span className="truncate">{r.title}</span>
+                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  <TabsContent value="own" className="space-y-2 pt-2">
+                    {loadingOwnRecipes ? (
+                      <div className="flex items-center justify-center p-4 text-xs text-muted-foreground gap-2">
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Loading your recipes...</span>
+                      </div>
+                    ) : ownRecipesList.length === 0 ? (
+                      <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground space-y-1">
+                        <p>No custom recipes found.</p>
+                        <p className="text-[11px]">Create recipes in &quot;My Recipes&quot; to plan them here.</p>
+                      </div>
+                    ) : (
+                      <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                        {ownRecipesList.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedReplaceRecipe(r)}
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                          >
+                            <span className="truncate">{r.title}</span>
+                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+                </Tabs>
               )}
             </div>
           )}
