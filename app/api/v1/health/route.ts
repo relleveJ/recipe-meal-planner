@@ -15,6 +15,7 @@ export async function GET() {
       gmailUser: has("GMAIL_USER"),
       gmailAppPassword: has("GMAIL_APP_PASSWORD"),
       siteUrl: has("NEXT_PUBLIC_SITE_URL"),
+      cronSecret: has("CRON_SECRET"),
     },
   });
 }
