@@ -31,6 +31,7 @@ import {
   AlertCircle,
   PackageOpen,
   Sparkles,
+  ShoppingCart,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -227,12 +228,20 @@ function PantryContent() {
             Keep track of ingredients you already have at home so they are automatically subtracted from your grocery list.
           </p>
         </div>
-        <Link href="/suggestions#pantry">
-          <Button variant="outline" className="gap-2 shadow-2xs">
-            <Sparkles className="size-4 text-amber-500" />
-            <span>What Can I Cook?</span>
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/grocery">
+            <Button variant="outline" className="gap-2 shadow-2xs">
+              <ShoppingCart className="size-4" />
+              <span>Grocery List</span>
+            </Button>
+          </Link>
+          <Link href="/suggestions#pantry">
+            <Button variant="outline" className="gap-2 shadow-2xs">
+              <Sparkles className="size-4 text-amber-500" />
+              <span>What Can I Cook?</span>
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Add Items Grid: Manual & Barcode */}

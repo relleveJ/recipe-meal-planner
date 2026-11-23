@@ -22,6 +22,7 @@ import {
   Calendar,
   Sparkles,
   CheckCircle2,
+  Package,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays } from "@/lib/dates";
@@ -194,6 +195,14 @@ function GroceryContent() {
             <Printer className="size-4" />
             <span>Print List</span>
           </Button>
+
+          {/* Link to Pantry */}
+          <Link href="/pantry">
+            <Button variant="outline" size="sm" className="gap-1.5">
+              <Package className="size-4" />
+              <span>Pantry Staples</span>
+            </Button>
+          </Link>
         </div>
       </div>
 

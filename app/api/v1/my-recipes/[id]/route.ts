@@ -15,10 +15,13 @@ const patchRecipeSchema = z.object({
     .string()
     .trim()
     .max(500)
-    .regex(/^https?:\/\//, "Photo URL must start with http:// or https://")
     .nullable()
     .optional()
-    .transform((val) => (val === "" ? null : val)),
+    .refine(
+      (val) => !val || /^https?:\/\//i.test(val),
+      "Photo URL must start with http:// or https://"
+    )
+    .transform((val) => (val === "" || val === undefined ? null : val)),
 });
 
 // GET /api/v1/my-recipes/[id] (Member, FR-10)

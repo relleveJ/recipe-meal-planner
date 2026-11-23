@@ -94,6 +94,26 @@ export function AddToPlanDialog({
   const [servings, setServings] = useState("1");
   const [submitting, setSubmitting] = useState(false);
 
+  function handleOpenChange(isOpen: boolean) {
+    setOpen(isOpen);
+    if (isOpen) {
+      if (fixedRecipeId && fixedRecipeTitle) {
+        setSelectedRecipe({ id: fixedRecipeId, title: fixedRecipeTitle });
+      } else {
+        setSelectedRecipe(null);
+      }
+      if (defaultDate) {
+        setDate(defaultDate);
+      }
+      if (defaultSlot) {
+        setSlot(defaultSlot);
+      }
+      setServings("1");
+      setSearchQuery("");
+      setSearchResults([]);
+    }
+  }
+
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -166,7 +186,7 @@ export function AddToPlanDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           (trigger as React.ReactElement) || (

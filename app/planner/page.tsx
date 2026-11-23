@@ -39,6 +39,7 @@ import {
   AlertTriangle,
   Loader2,
   Search,
+  ShoppingCart,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
@@ -340,17 +341,36 @@ function PlannerContent() {
           </p>
         </div>
 
-        {/* Week navigation bar */}
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleThisWeek}>
-            This Week
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
-            <ChevronRight className="size-4" />
-          </Button>
+        {/* Actions & Week navigation bar */}
+        <div className="flex flex-wrap items-center gap-2">
+          <AddToPlanDialog
+            defaultDate={currentMonday}
+            defaultSlot="dinner"
+            onSuccess={refreshPlan}
+            trigger={
+              <Button size="sm" className="gap-1.5 shadow-2xs">
+                <Plus className="size-4" />
+                <span>Add to Plan</span>
+              </Button>
+            }
+          />
+          <Link href="/grocery">
+            <Button variant="outline" size="sm" className="gap-1.5 shadow-2xs">
+              <ShoppingCart className="size-4" />
+              <span>Grocery List</span>
+            </Button>
+          </Link>
+          <div className="flex items-center gap-1 border-l pl-2">
+            <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleThisWeek}>
+              This Week
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
           <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-xs font-semibold">
             Week of {currentMonday || "..."}
           </div>

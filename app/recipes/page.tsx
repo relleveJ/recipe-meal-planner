@@ -22,8 +22,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight, Salad } from "lucide-react";
+import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight, Salad, CalendarPlus, ChefHat } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
+import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 
 type RecipeItem = {
   id: string;
@@ -106,11 +107,19 @@ export default function RecipesPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Search Recipes</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Explore thousands of recipes by keyword, category, cuisine, or main ingredient via TheMealDB.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Search Recipes</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Explore thousands of recipes by keyword, category, cuisine, or main ingredient via TheMealDB.
+          </p>
+        </div>
+        <Link href="/my-recipes">
+          <Button variant="outline" className="gap-2 self-start sm:self-auto shadow-2xs">
+            <ChefHat className="size-4 text-primary" />
+            <span>My Custom Recipes</span>
+          </Button>
+        </Link>
       </div>
 
       {/* Search Bar Card */}
@@ -255,13 +264,27 @@ export default function RecipesPage() {
                       </CardDescription>
                     )}
                   </CardHeader>
-                  <CardFooter className="flex items-center gap-2 p-4 pt-2">
-                    <Link href={`/recipes/${item.id}`} className="flex-1">
+                  <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
+                    <Link href={`/recipes/${item.id}`} className="flex-1 min-w-0">
                       <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
-                        <span>View Recipe</span>
-                        <ArrowRight className="size-3.5" />
+                        <span className="truncate">View</span>
+                        <ArrowRight className="size-3.5 shrink-0" />
                       </Button>
                     </Link>
+                    <AddToPlanDialog
+                      recipeId={item.id}
+                      recipeTitle={item.title}
+                      trigger={
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          title="Add to meal plan"
+                          aria-label={`Add ${item.title} to meal plan`}
+                        >
+                          <CalendarPlus className="size-3.5 text-primary" />
+                        </Button>
+                      }
+                    />
                     <FavoriteButton
                       recipeId={item.id}
                       title={item.title}

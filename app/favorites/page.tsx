@@ -12,8 +12,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Heart, Trash2, Loader2, ArrowRight, UtensilsCrossed } from "lucide-react";
+import { Heart, Trash2, Loader2, ArrowRight, UtensilsCrossed, CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
+import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 
 type FavoriteItem = {
   id: string;
@@ -143,19 +144,33 @@ export default function FavoritesPage() {
                   Saved on {new Date(item.created_at).toLocaleDateString()}
                 </CardDescription>
               </CardHeader>
-              <CardFooter className="flex items-center gap-2 p-4 pt-2">
-                <Link href={`/recipes/${item.recipe_id}`} className="flex-1">
+              <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
+                <Link href={`/recipes/${item.recipe_id}`} className="flex-1 min-w-0">
                   <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
-                    <span>View</span>
-                    <ArrowRight className="size-3" />
+                    <span className="truncate">View</span>
+                    <ArrowRight className="size-3 shrink-0" />
                   </Button>
                 </Link>
+                <AddToPlanDialog
+                  recipeId={item.recipe_id}
+                  recipeTitle={item.title}
+                  trigger={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      title="Add to meal plan"
+                      aria-label={`Add ${item.title} to meal plan`}
+                    >
+                      <CalendarPlus className="size-3.5 text-primary" />
+                    </Button>
+                  }
+                />
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => handleRemove(item.recipe_id, item.title)}
                   disabled={removingId === item.recipe_id}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="text-muted-foreground hover:text-destructive shrink-0"
                   aria-label={`Remove ${item.title} from favorites`}
                 >
                   {removingId === item.recipe_id ? (

@@ -34,7 +34,9 @@ import {
   Utensils,
   AlertTriangle,
   Image as ImageIcon,
+  CalendarPlus,
 } from "lucide-react";
+import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 
 type Ingredient = {
   name: string;
@@ -325,13 +327,27 @@ function MyRecipesContent() {
                 </CardContent>
               </div>
 
-              <CardFooter className="p-4 pt-0 border-t mt-4 flex items-center justify-between gap-2">
-                <Link href={`/recipes/${recipe.recipe_id}`} className="flex-1">
+              <CardFooter className="p-4 pt-0 border-t mt-4 flex items-center justify-between gap-1.5">
+                <Link href={`/recipes/${recipe.recipe_id}`} className="flex-1 min-w-0">
                   <Button variant="outline" size="sm" className="w-full gap-1 text-xs">
                     <ExternalLink className="size-3" />
-                    <span>View</span>
+                    <span className="truncate">View</span>
                   </Button>
                 </Link>
+                <AddToPlanDialog
+                  recipeId={recipe.recipe_id}
+                  recipeTitle={recipe.title}
+                  trigger={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      title="Add to meal plan"
+                      aria-label={`Add ${recipe.title} to meal plan`}
+                    >
+                      <CalendarPlus className="size-3.5 text-primary" />
+                    </Button>
+                  }
+                />
                 <Button
                   variant="ghost"
                   size="sm"
