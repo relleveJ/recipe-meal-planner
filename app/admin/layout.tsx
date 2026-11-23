@@ -1,29 +1,69 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+"use client";
 
-export default async function AdminLayout({
+import { useEffect, useState, Suspense } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { AdminNav } from "./admin-nav";
+
+export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  if (!user) {
-    redirect("/login");
+  useEffect(() => {
+    let active = true;
+
+    async function checkAdmin() {
+      try {
+        const res = await fetch("/api/v1/profile");
+        if (!res.ok) {
+          router.push("/login");
+          return;
+        }
+        const data = await res.json();
+        if (data.profile?.role !== "admin" || !data.profile?.is_active) {
+          router.push("/dashboard");
+          return;
+        }
+        if (active) {
+          setAuthorized(true);
+        }
+      } catch {
+        router.push("/dashboard");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    checkAdmin();
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", user.id)
-    .maybeSingle();
+  if (!authorized) return null;
 
-  if (!profile || !profile.is_active || profile.role !== "admin") {
-    redirect("/dashboard");
-  }
-
-  return <>{children}</>;
+  return (
+    <div className="min-h-screen bg-background">
+      <Suspense fallback={<div className="h-12 border-b bg-muted/40" />}>
+        <AdminNav />
+      </Suspense>
+      {children}
+    </div>
+  );
 }

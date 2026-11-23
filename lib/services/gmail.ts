@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { logApiCall } from "@/lib/api-log";
 
 // Gmail SMTP through Nodemailer: "Email me this plan" (FR-12). Free, no domain needed.
 // Needs a Gmail account with 2-Step Verification and an app password (see README).
@@ -33,6 +34,7 @@ export async function sendEmail(input: {
       subject: input.subject,
       html: input.html,
     });
+    void logApiCall("gmail-smtp");
     return { ok: true, id: info.messageId };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not send the email" };
