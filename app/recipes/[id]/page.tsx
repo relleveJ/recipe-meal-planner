@@ -45,6 +45,7 @@ function RecipeDetailContent({ params }: PageProps) {
   const [nutrition, setNutrition] = useState<RecipeNutrition | null>(null);
   const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
   const [userAllergens, setUserAllergens] = useState<string[]>([]);
+  const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,10 +54,11 @@ function RecipeDetailContent({ params }: PageProps) {
       setLoading(true);
       setError(null);
       try {
-        // Fetch recipe, nutrition, and user profile allergens in parallel
-        const [recipeRes, profileRes] = await Promise.all([
+        // Fetch recipe, nutrition, user profile allergens, and favorite status in parallel
+        const [recipeRes, profileRes, favRes] = await Promise.all([
           fetch(`/api/v1/recipes/${encodeURIComponent(id)}`),
           fetch("/api/v1/profile").catch(() => null),
+          fetch("/api/v1/favorites").catch(() => null),
         ]);
 
         if (!recipeRes.ok) {
@@ -72,6 +74,14 @@ function RecipeDetailContent({ params }: PageProps) {
           if (Array.isArray(profData.profile?.allergens)) {
             setUserAllergens(profData.profile.allergens);
           }
+        }
+
+        if (favRes && favRes.ok) {
+          const favData = await favRes.json();
+          const match = (favData.favorites ?? []).some(
+            (f: { recipe_id: string }) => f.recipe_id === id
+          );
+          setIsFavorite(match);
         }
 
         // Fetch drink suggestions (FR-14)
@@ -167,6 +177,8 @@ function RecipeDetailContent({ params }: PageProps) {
                   recipeId={recipe.id}
                   title={recipe.title}
                   image={recipe.image}
+                  initialFavorite={isFavorite}
+                  onToggle={setIsFavorite}
                   showText
                   variant="outline"
                   size="sm"

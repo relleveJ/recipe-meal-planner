@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Menu, X } from "lucide-react";
+import { Menu, X, UtensilsCrossed, ShieldCheck, User } from "lucide-react";
 
 const NAV_LINKS = [
   { href: "/recipes", label: "Recipes" },
@@ -74,10 +74,20 @@ export function SiteNav() {
   }
 
   return (
-    <header className="border-b bg-background">
-      <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2">
-        <Link href="/" className="text-lg font-bold">
-          Meal Planner
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-md supports-backdrop-filter:bg-background/80">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
+        <Link href="/" className="flex items-center gap-2 group">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs group-hover:scale-105 transition-transform">
+            <UtensilsCrossed className="size-4" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-base font-bold tracking-tight text-foreground leading-none">
+              Meal Planner
+            </span>
+            <span className="text-[10px] text-muted-foreground font-medium leading-tight">
+              Culinary & Nutrition
+            </span>
+          </div>
         </Link>
 
         {/* Mobile menu toggle */}
@@ -93,91 +103,142 @@ export function SiteNav() {
 
         {/* Desktop nav */}
         <div className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className={`rounded-md px-2 py-1 text-sm transition-colors hover:bg-muted ${
-                pathname.startsWith(href) ? "font-semibold text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
+          {NAV_LINKS.map(({ href, label }) => {
+            const isActive = pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
+                  isActive
+                    ? "bg-primary/10 text-primary font-semibold shadow-2xs border border-primary/20"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <span>{label}</span>
+                {isActive && (
+                  <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 size-1 rounded-full bg-primary" />
+                )}
+              </Link>
+            );
+          })}
 
           {role === "admin" && (
             <Link
               href="/admin"
-              className={`rounded-md px-2 py-1 text-sm transition-colors hover:bg-muted ${
-                pathname.startsWith("/admin") ? "font-semibold text-primary" : "text-primary/80 font-medium"
+              className={`rounded-md px-2.5 py-1.5 text-xs transition-all flex items-center gap-1 ${
+                pathname.startsWith("/admin")
+                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold border border-amber-500/30"
+                  : "text-amber-600/80 hover:bg-amber-500/10 font-medium"
               }`}
             >
-              Admin
+              <ShieldCheck className="size-3.5" />
+              <span>Admin</span>
             </Link>
           )}
 
-          {!loading &&
-            (user ? (
-              <Button variant="ghost" size="sm" onClick={handleSignOut}>
-                Sign out
-              </Button>
-            ) : (
-              <Link href="/login">
-                <Button variant="outline" size="sm">
-                  Sign in
-                </Button>
-              </Link>
-            ))}
+          <div className="ml-2 flex items-center gap-2 border-l pl-3">
+            {!loading &&
+              (user ? (
+                <div className="flex items-center gap-2">
+                  <span className="hidden lg:flex items-center gap-1 text-[11px] text-muted-foreground bg-muted/70 px-2 py-1 rounded-md border max-w-[130px] truncate">
+                    <User className="size-3 text-muted-foreground/70 shrink-0" />
+                    <span className="truncate">{user.email?.split("@")[0]}</span>
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={handleSignOut} className="text-xs h-8">
+                    Sign out
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <Link href="/login">
+                    <Button variant="ghost" size="sm" className="text-xs h-8">
+                      Sign in
+                    </Button>
+                  </Link>
+                  <Link href="/register">
+                    <Button size="sm" className="text-xs h-8 shadow-2xs">
+                      Register
+                    </Button>
+                  </Link>
+                </div>
+              ))}
+          </div>
         </div>
       </nav>
 
       {/* Mobile nav */}
       {menuOpen && (
-        <div className="border-t px-4 pb-3 pt-2 md:hidden">
+        <div className="border-t px-4 pb-4 pt-2 md:hidden bg-background">
           <div className="flex flex-col gap-1">
-            {NAV_LINKS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMenuOpen(false)}
-                className={`rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted ${
-                  pathname.startsWith(href) ? "font-semibold text-foreground" : "text-muted-foreground"
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
+            {NAV_LINKS.map(({ href, label }) => {
+              const isActive = pathname.startsWith(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMenuOpen(false)}
+                  className={`rounded-md px-3 py-2 text-sm transition-colors flex items-center justify-between ${
+                    isActive
+                      ? "bg-primary/10 text-primary font-semibold border border-primary/20"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{label}</span>
+                  {isActive && <span className="size-1.5 rounded-full bg-primary" />}
+                </Link>
+              );
+            })}
+
             {role === "admin" && (
               <Link
                 href="/admin"
                 onClick={() => setMenuOpen(false)}
-                className={`rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted ${
-                  pathname.startsWith("/admin") ? "font-semibold text-primary" : "text-primary/80 font-medium"
+                className={`rounded-md px-3 py-2 text-sm transition-colors flex items-center gap-2 ${
+                  pathname.startsWith("/admin")
+                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold"
+                    : "text-amber-600 hover:bg-amber-500/10"
                 }`}
               >
-                Admin
+                <ShieldCheck className="size-4" />
+                <span>Admin Dashboard</span>
               </Link>
             )}
-            {!loading &&
-              (user ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="justify-start"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    handleSignOut();
-                  }}
-                >
-                  Sign out
-                </Button>
-              ) : (
-                <Link href="/login" onClick={() => setMenuOpen(false)}>
-                  <Button variant="outline" size="sm" className="w-full">
-                    Sign in
-                  </Button>
-                </Link>
-              ))}
+
+            <div className="mt-2 border-t pt-2">
+              {!loading &&
+                (user ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs text-muted-foreground px-1 truncate">
+                      Signed in as: <strong className="text-foreground">{user.email}</strong>
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        handleSignOut();
+                        setMenuOpen(false);
+                      }}
+                      className="w-full text-xs"
+                    >
+                      Sign out
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link href="/login" onClick={() => setMenuOpen(false)}>
+                      <Button variant="outline" size="sm" className="w-full text-xs">
+                        Sign in
+                      </Button>
+                    </Link>
+                    <Link href="/register" onClick={() => setMenuOpen(false)}>
+                      <Button size="sm" className="w-full text-xs">
+                        Register
+                      </Button>
+                    </Link>
+                  </div>
+                ))}
+            </div>
           </div>
         </div>
       )}

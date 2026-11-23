@@ -42,10 +42,12 @@ import {
   Search,
   ShoppingCart,
   ChefHat,
+  Utensils,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { CalendarMonthDialog } from "@/components/calendar-month-dialog";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
 
 type MealItem = {
@@ -55,6 +57,8 @@ type MealItem = {
   recipe_id: string;
   recipe_title: string;
   servings: number;
+  image?: string | null;
+  description?: string | null;
 };
 
 type MealNutrition = {
@@ -213,11 +217,6 @@ function PlannerContent() {
 
   function handleNextWeek() {
     setCurrentMonday((prev) => addDays(prev, 7));
-  }
-
-  function handleThisWeek() {
-    const todayStr = new Date().toISOString().split("T")[0];
-    setCurrentMonday(mondayOf(todayStr));
   }
 
   // Delete item
@@ -389,9 +388,13 @@ function PlannerContent() {
             <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
               <ChevronLeft className="size-4" />
             </Button>
-            <Button variant="outline" size="sm" onClick={handleThisWeek}>
-              This Week
-            </Button>
+            <CalendarMonthDialog
+              currentMonday={currentMonday}
+              onSelectWeek={(newMonday) => {
+                setLoading(true);
+                setCurrentMonday(newMonday);
+              }}
+            />
             <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
               <ChevronRight className="size-4" />
             </Button>
@@ -485,16 +488,21 @@ function PlannerContent() {
               <Card key={dateStr} className="flex flex-col overflow-hidden border">
                 {/* Day Header with Calorie Totals and Status */}
                 <CardHeader className="bg-muted/40 p-3 pb-2.5 border-b">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <div>
                       <p className="font-bold text-sm">{dayName}</p>
                       <p className="text-xs text-muted-foreground">{dayFormatted}</p>
                     </div>
-                    {renderStatusBadge(dayNutrition.status)}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] font-semibold text-foreground/85 bg-background/90 px-1.5 py-0.5 rounded border border-border/50 shadow-2xs">
+                        {dayNutrition.calories} kcal
+                      </span>
+                      {renderStatusBadge(dayNutrition.status)}
+                    </div>
                   </div>
                   <div className="pt-2 text-[11px] text-muted-foreground flex justify-between items-center border-t border-border/50">
                     <span>
-                      <strong className="text-foreground">{dayNutrition.calories}</strong> kcal
+                      <strong className="text-foreground">{dayNutrition.calories}</strong> / {calorieGoal ? `${calorieGoal} kcal target` : "no target"}
                     </span>
                     <span>
                       P: {dayNutrition.protein}g | C: {dayNutrition.carbs}g | F: {dayNutrition.fat}g
@@ -554,17 +562,43 @@ function PlannerContent() {
                                 key={item.id}
                                 className="group rounded-md border bg-card p-2 text-xs shadow-2xs space-y-1.5"
                               >
-                                <div className="flex items-start justify-between gap-1">
-                                  <Link
-                                    href={`/recipes/${item.recipe_id}`}
-                                    className="font-medium text-foreground hover:underline line-clamp-2"
-                                  >
-                                    {item.recipe_title}
-                                  </Link>
-                                  <div className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono">
-                                    <span>{item.servings}x</span>
-                                    {mealNut && mealNut.calories > 0 && (
-                                      <span>• {mealNut.calories} kcal</span>
+                                <div className="flex items-start gap-2">
+                                  {/* Meal Thumbnail Image */}
+                                  <div className="relative size-10 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center">
+                                    {item.image ? (
+                                      /* eslint-disable-next-line @next/next/no-img-element */
+                                      <img
+                                        src={item.image}
+                                        alt={item.recipe_title}
+                                        className="size-full object-cover"
+                                        loading="lazy"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLElement).style.display = "none";
+                                        }}
+                                      />
+                                    ) : null}
+                                    <Utensils className="size-4 text-muted-foreground/40 absolute -z-10" />
+                                  </div>
+
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-1">
+                                      <Link
+                                        href={`/recipes/${item.recipe_id}`}
+                                        className="font-medium text-foreground hover:underline line-clamp-1"
+                                      >
+                                        {item.recipe_title}
+                                      </Link>
+                                      <div className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono">
+                                        <span>{item.servings}x</span>
+                                        {mealNut && mealNut.calories > 0 && (
+                                          <span>• {mealNut.calories} kcal</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {item.description && (
+                                      <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">
+                                        {item.description}
+                                      </p>
                                     )}
                                   </div>
                                 </div>

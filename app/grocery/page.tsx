@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   ShoppingCart,
   ChevronLeft,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays } from "@/lib/dates";
+import { getIngredientMetadata, getIngredientImageUrl } from "@/lib/ingredient-metadata";
 
 type GroceryItem = {
   key: string;
@@ -270,39 +272,72 @@ function GroceryContent() {
               </Link>
             </div>
           ) : (
-            <ul className="divide-y rounded-md border text-sm print:border-none">
-              {items.map((item) => (
-                <li
-                  key={item.key}
-                  className={`flex items-center justify-between p-3 transition-colors ${
-                    item.checked ? "bg-muted/40 text-muted-foreground" : "hover:bg-muted/20"
-                  }`}
-                >
-                  <label
-                    htmlFor={`item-${item.key}`}
-                    className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
+            <ul className="divide-y rounded-lg border text-sm print:border-none overflow-hidden">
+              {items.map((item) => {
+                const meta = getIngredientMetadata(item.name);
+                const imgUrl = getIngredientImageUrl(item.name);
+
+                return (
+                  <li
+                    key={item.key}
+                    className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 transition-colors ${
+                      item.checked ? "bg-muted/40 text-muted-foreground" : "hover:bg-muted/20"
+                    }`}
                   >
-                    <Checkbox
-                      id={`item-${item.key}`}
-                      checked={item.checked}
-                      onCheckedChange={(c) => handleToggleCheck(item, c === true)}
-                      className="print:border-black"
-                    />
-                    <span
-                      className={`font-medium capitalize truncate ${
-                        item.checked ? "line-through text-muted-foreground" : "text-foreground"
-                      }`}
+                    <label
+                      htmlFor={`item-${item.key}`}
+                      className="flex items-center gap-3 sm:gap-3.5 cursor-pointer flex-1 min-w-0"
                     >
-                      {item.name}
-                    </span>
-                  </label>
-                  {item.quantity && (
-                    <span className="text-xs text-muted-foreground shrink-0 font-medium ml-2">
-                      {item.quantity}
-                    </span>
-                  )}
-                </li>
-              ))}
+                      <Checkbox
+                        id={`item-${item.key}`}
+                        checked={item.checked}
+                        onCheckedChange={(c) => handleToggleCheck(item, c === true)}
+                        className="print:border-black shrink-0"
+                      />
+
+                      {/* Ingredient Image Thumbnail */}
+                      <div className="relative size-11 sm:size-12 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center p-0.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imgUrl}
+                          alt={item.name}
+                          className="size-full object-contain"
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = "none";
+                          }}
+                        />
+                        <Package className="size-4 text-muted-foreground/40 absolute -z-10" />
+                      </div>
+
+                      {/* Name, Category Badge & Description */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`font-semibold capitalize truncate ${
+                              item.checked ? "line-through text-muted-foreground" : "text-foreground"
+                            }`}
+                          >
+                            {item.name}
+                          </span>
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+                            {meta.category}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                          {meta.description}
+                        </p>
+                      </div>
+                    </label>
+
+                    {item.quantity && (
+                      <span className="text-xs font-semibold shrink-0 bg-muted px-2.5 py-1 rounded-md text-foreground">
+                        {item.quantity}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

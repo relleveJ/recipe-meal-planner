@@ -39,9 +39,11 @@ export async function GET(req: NextRequest) {
       userDiet = profile?.dietary_preference ?? "none";
     }
 
-    // 2. Fetch raw results from TheMealDB
-    if (q) {
-      const rawRecipes = await cached(`recipes:q:${q.toLowerCase()}`, DAY, () => searchByName(q));
+    // 2. Fetch raw results from TheMealDB (defaults to popular 'chicken' dishes if no query given)
+    const effectiveQ = q || (!category && !area && !ingredient ? "chicken" : null);
+
+    if (effectiveQ) {
+      const rawRecipes = await cached(`recipes:q:${effectiveQ.toLowerCase()}`, DAY, () => searchByName(effectiveQ));
       const all: Recipe[] = rawRecipes ?? [];
 
       if (userDiet && userDiet !== "none") {

@@ -32,7 +32,14 @@ export function FavoriteButton({
 }: FavoriteButtonProps) {
   const router = useRouter();
   const [isFavorite, setIsFavorite] = useState(initialFavorite);
+  const [prevInitial, setPrevInitial] = useState(initialFavorite);
   const [loading, setLoading] = useState(false);
+
+  // Sync state during render when prop changes (official React pattern)
+  if (initialFavorite !== prevInitial) {
+    setPrevInitial(initialFavorite);
+    setIsFavorite(initialFavorite);
+  }
 
   async function handleClick(e: React.MouseEvent) {
     e.preventDefault();
@@ -58,8 +65,13 @@ export function FavoriteButton({
           method: "DELETE",
         });
         if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error?.message || "Failed to remove favorite");
+          const err = await res.json().catch(() => null);
+          if (res.status === 404) {
+            setIsFavorite(false);
+            onToggle?.(false);
+            return;
+          }
+          throw new Error(err?.error?.message || "Failed to remove favorite");
         }
         setIsFavorite(false);
         onToggle?.(false);
@@ -72,8 +84,14 @@ export function FavoriteButton({
           body: JSON.stringify({ recipeId, title, image }),
         });
         if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error?.message || "Failed to add favorite");
+          const err = await res.json().catch(() => null);
+          if (res.status === 400 && err?.error?.message?.toLowerCase().includes("already")) {
+            setIsFavorite(true);
+            onToggle?.(true);
+            toast.info(`"${title}" is already in your favorites`);
+            return;
+          }
+          throw new Error(err?.error?.message || "Failed to add favorite");
         }
         setIsFavorite(true);
         onToggle?.(true);

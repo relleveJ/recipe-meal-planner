@@ -22,7 +22,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight, Salad, CalendarPlus, ChefHat } from "lucide-react";
+import {
+  Search,
+  Loader2,
+  UtensilsCrossed,
+  AlertCircle,
+  ArrowRight,
+  Salad,
+  CalendarPlus,
+  ChefHat,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 
@@ -43,33 +54,68 @@ const SEARCH_OPTIONS: { value: SearchType; label: string; placeholder: string }[
   { value: "ingredient", label: "Main Ingredient", placeholder: "e.g. Chicken, Tomato, Egg, Salmon..." },
 ];
 
+const PAGE_SIZE = 12;
+
 export default function RecipesPage() {
   const [searchType, setSearchType] = useState<SearchType>("q");
   const [query, setQuery] = useState("");
   const [recipes, setRecipes] = useState<RecipeItem[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [userDiet, setUserDiet] = useState<string | null>(null);
   const [matchDiet, setMatchDiet] = useState(false);
   const [filterInfo, setFilterInfo] = useState<string | null>(null);
 
-  // Check if member has dietary preference configured (FR-11)
+  // Automatically load default recipes, user dietary preference, and favorite IDs on mount
   useEffect(() => {
-    async function checkProfileDiet() {
+    let active = true;
+
+    async function loadInitial() {
+      setLoading(true);
+      setError(null);
       try {
-        const res = await fetch("/api/v1/profile");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.profile?.dietary_preference && data.profile.dietary_preference !== "none") {
-            setUserDiet(data.profile.dietary_preference);
+        const [recipeRes, profileRes, favRes] = await Promise.all([
+          fetch("/api/v1/recipes"),
+          fetch("/api/v1/profile").catch(() => null),
+          fetch("/api/v1/favorites").catch(() => null),
+        ]);
+
+        if (!active) return;
+
+        if (recipeRes.ok) {
+          const data = await recipeRes.json();
+          setRecipes(data.recipes ?? []);
+        }
+
+        if (profileRes && profileRes.ok) {
+          const profData = await profileRes.json();
+          if (profData.profile?.dietary_preference && profData.profile.dietary_preference !== "none") {
+            setUserDiet(profData.profile.dietary_preference);
             setMatchDiet(true);
           }
         }
-      } catch {
-        // Guest user or network failure
+
+        if (favRes && favRes.ok) {
+          const favData = await favRes.json();
+          const ids = new Set<string>((favData.favorites ?? []).map((f: { recipe_id: string }) => f.recipe_id));
+          setFavoriteIds(ids);
+        }
+      } catch (err: unknown) {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : "Failed to load default recipes";
+        setError(msg);
+      } finally {
+        if (active) setLoading(false);
       }
     }
-    checkProfileDiet();
+
+    loadInitial();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const currentOption = SEARCH_OPTIONS.find((o) => o.value === searchType) ?? SEARCH_OPTIONS[0];
@@ -82,6 +128,7 @@ export default function RecipesPage() {
     setLoading(true);
     setError(null);
     setFilterInfo(null);
+    setCurrentPage(1);
 
     try {
       const dietQuery = matchDiet ? "&diet=profile" : "";
@@ -104,6 +151,14 @@ export default function RecipesPage() {
       setLoading(false);
     }
   }
+
+  // Pagination calculations
+  const totalItems = recipes?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const paginatedRecipes = (recipes ?? []).slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
@@ -215,13 +270,40 @@ export default function RecipesPage() {
         </div>
       )}
 
+      {/* Loading state indicator on initial load */}
+      {loading && recipes === null && (
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <Loader2 className="size-8 animate-spin text-primary mb-3" />
+          <p className="text-sm font-medium text-foreground">Loading featured recipes...</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Fetching from culinary database</p>
+        </div>
+      )}
+
       {/* Results Grid */}
       {recipes !== null && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold">
-              Results {recipes.length > 0 && `(${recipes.length})`}
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b pb-3">
+            <h2 className="text-xl font-semibold flex items-center gap-2">
+              <span>Recipes</span>
+              {totalItems > 0 && (
+                <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                  {totalItems} total
+                </span>
+              )}
             </h2>
+            {totalPages > 1 && (
+              <p className="text-xs text-muted-foreground">
+                Showing{" "}
+                <span className="font-medium text-foreground">
+                  {Math.min(totalItems, (currentPage - 1) * PAGE_SIZE + 1)}
+                </span>
+                –
+                <span className="font-medium text-foreground">
+                  {Math.min(totalItems, currentPage * PAGE_SIZE)}
+                </span>{" "}
+                of <span className="font-medium text-foreground">{totalItems}</span>
+              </p>
+            )}
           </div>
 
           {recipes.length === 0 ? (
@@ -235,67 +317,141 @@ export default function RecipesPage() {
               </p>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-              {recipes.map((item) => (
-                <Card key={item.id} className="flex flex-col overflow-hidden transition-shadow hover:shadow-md">
-                  {item.image ? (
-                    <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                      <Image
-                        src={item.image}
-                        alt={item.title}
-                        fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                        className="object-cover transition-transform hover:scale-105 duration-300"
-                        unoptimized
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
-                      <UtensilsCrossed className="size-8" />
-                    </div>
-                  )}
-                  <CardHeader className="flex-1 p-4 pb-2">
-                    <CardTitle className="line-clamp-2 text-base font-semibold">
-                      {item.title}
-                    </CardTitle>
-                    {(item.category || item.area) && (
-                      <CardDescription className="text-xs">
-                        {[item.category, item.area].filter(Boolean).join(" • ")}
-                      </CardDescription>
+            <>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                {paginatedRecipes.map((item) => (
+                  <Card key={item.id} className="flex flex-col overflow-hidden transition-all hover:shadow-md border-border/80">
+                    {item.image ? (
+                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                        <Image
+                          src={item.image}
+                          alt={item.title}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                          className="object-cover transition-transform hover:scale-105 duration-300"
+                          unoptimized
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
+                        <UtensilsCrossed className="size-8" />
+                      </div>
                     )}
-                  </CardHeader>
-                  <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
-                    <Link href={`/recipes/${item.id}`} className="flex-1 min-w-0">
-                      <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
-                        <span className="truncate">View</span>
-                        <ArrowRight className="size-3.5 shrink-0" />
-                      </Button>
-                    </Link>
-                    <AddToPlanDialog
-                      recipeId={item.id}
-                      recipeTitle={item.title}
-                      trigger={
-                        <Button
-                          variant="outline"
-                          size="icon-sm"
-                          title="Add to meal plan"
-                          aria-label={`Add ${item.title} to meal plan`}
-                        >
-                          <CalendarPlus className="size-3.5 text-primary" />
+                    <CardHeader className="flex-1 p-4 pb-2">
+                      <CardTitle className="line-clamp-2 text-base font-semibold">
+                        {item.title}
+                      </CardTitle>
+                      {(item.category || item.area) && (
+                        <CardDescription className="text-xs">
+                          {[item.category, item.area].filter(Boolean).join(" • ")}
+                        </CardDescription>
+                      )}
+                    </CardHeader>
+                    <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
+                      <Link href={`/recipes/${item.id}`} className="flex-1 min-w-0">
+                        <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
+                          <span className="truncate">View</span>
+                          <ArrowRight className="size-3.5 shrink-0" />
                         </Button>
-                      }
-                    />
-                    <FavoriteButton
-                      recipeId={item.id}
-                      title={item.title}
-                      image={item.image}
-                      size="icon-sm"
-                      variant="ghost"
-                    />
-                  </CardFooter>
-                </Card>
-              ))}
-            </div>
+                      </Link>
+                      <AddToPlanDialog
+                        recipeId={item.id}
+                        recipeTitle={item.title}
+                        trigger={
+                          <Button
+                            variant="outline"
+                            size="icon-sm"
+                            title="Add to meal plan"
+                            aria-label={`Add ${item.title} to meal plan`}
+                          >
+                            <CalendarPlus className="size-3.5 text-primary" />
+                          </Button>
+                        }
+                      />
+                      <FavoriteButton
+                        recipeId={item.id}
+                        title={item.title}
+                        image={item.image}
+                        initialFavorite={favoriteIds.has(item.id)}
+                        onToggle={(isFav) => {
+                          setFavoriteIds((prev) => {
+                            const next = new Set(prev);
+                            if (isFav) next.add(item.id);
+                            else next.delete(item.id);
+                            return next;
+                          });
+                        }}
+                        size="icon-sm"
+                        variant="ghost"
+                      />
+                    </CardFooter>
+                  </Card>
+                ))}
+              </div>
+
+              {/* Pagination Controls & Indicator */}
+              {totalPages > 1 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t mt-4">
+                  <p className="text-xs text-muted-foreground order-2 sm:order-1">
+                    Page <span className="font-semibold text-foreground">{currentPage}</span> of{" "}
+                    <span className="font-semibold text-foreground">{totalPages}</span> ({totalItems} items total)
+                  </p>
+
+                  <div className="flex items-center gap-1.5 order-1 sm:order-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage <= 1}
+                      onClick={() => {
+                        setCurrentPage((p) => Math.max(1, p - 1));
+                        window.scrollTo({ top: 300, behavior: "smooth" });
+                      }}
+                      className="gap-1 text-xs h-8"
+                    >
+                      <ChevronLeft className="size-4" />
+                      <span>Previous</span>
+                    </Button>
+
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: totalPages }, (_, i) => i + 1)
+                        .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                        .map((page, idx, arr) => (
+                          <div key={page} className="flex items-center">
+                            {idx > 0 && page - arr[idx - 1] > 1 && (
+                              <span className="px-1 text-xs text-muted-foreground">…</span>
+                            )}
+                            <Button
+                              variant={page === currentPage ? "default" : "outline"}
+                              size="sm"
+                              className="size-8 p-0 text-xs"
+                              onClick={() => {
+                                setCurrentPage(page);
+                                window.scrollTo({ top: 300, behavior: "smooth" });
+                              }}
+                            >
+                              {page}
+                            </Button>
+                          </div>
+                        ))}
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => {
+                        setCurrentPage((p) => Math.min(totalPages, p + 1));
+                        window.scrollTo({ top: 300, behavior: "smooth" });
+                      }}
+                      className="gap-1 text-xs h-8"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
