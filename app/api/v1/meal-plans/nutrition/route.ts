@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { mondayOf, weekDates } from "@/lib/dates";
-import { cached } from "@/lib/cache";
-import { lookup } from "@/lib/services/themealdb";
+import { getRecipe } from "@/lib/recipes";
 import { getRecipeNutrition } from "@/lib/nutrition";
 import { getCalorieStatus } from "@/lib/planner-constants";
 import type { Nutrition } from "@/lib/services/usda";
@@ -93,7 +92,10 @@ export async function GET(req: NextRequest) {
     await Promise.all(
       uniqueRecipeIds.map(async (rid) => {
         try {
-          const recipe = await cached(`recipe:${rid}`, 24 * 60 * 60, () => lookup(rid));
+          const recipe = await getRecipe(rid, {
+            userId: user.id,
+            db: supabase,
+          });
           if (!recipe) {
             nutritionMap.set(rid, null);
             return;

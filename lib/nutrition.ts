@@ -15,14 +15,16 @@ export type RecipeNutrition = {
 
 /**
  * Calculates recipe nutrition using USDA FoodData Central.
- * Caches individual ingredient lookups for 24h and total recipe nutrition for 24h.
+ * - For TheMealDB recipes: caches total recipe nutrition for 24h.
+ * - For member own recipes: never cached in api_cache.
  * Returns null if USDA is unconfigured or unavailable.
  */
-export async function getRecipeNutrition(recipe: Recipe): Promise<RecipeNutrition | null> {
-  const recipeCacheKey = `nutrition:recipe:${recipe.id}`;
+export async function getRecipeNutrition(
+  recipe: Recipe & { servings?: number }
+): Promise<RecipeNutrition | null> {
+  const servingsCount = Number(recipe.servings) || DEFAULT_SERVINGS;
 
-  return cached<RecipeNutrition | null>(recipeCacheKey, 24 * 60 * 60, async () => {
-    // If USDA API key is not present, return null
+  async function compute(): Promise<RecipeNutrition | null> {
     if (!process.env.USDA_API_KEY) {
       return null;
     }
@@ -79,20 +81,28 @@ export async function getRecipeNutrition(recipe: Recipe): Promise<RecipeNutritio
       };
 
       const perServing: Nutrition = {
-        calories: Math.round(totalsRaw.calories / DEFAULT_SERVINGS),
-        protein: Math.round((totalsRaw.protein / DEFAULT_SERVINGS) * 10) / 10,
-        carbs: Math.round((totalsRaw.carbs / DEFAULT_SERVINGS) * 10) / 10,
-        fat: Math.round((totalsRaw.fat / DEFAULT_SERVINGS) * 10) / 10,
+        calories: Math.round(totalsRaw.calories / servingsCount),
+        protein: Math.round((totalsRaw.protein / servingsCount) * 10) / 10,
+        carbs: Math.round((totalsRaw.carbs / servingsCount) * 10) / 10,
+        fat: Math.round((totalsRaw.fat / servingsCount) * 10) / 10,
       };
 
       return {
         perServing,
         totals,
         missing,
-        servings: DEFAULT_SERVINGS,
+        servings: servingsCount,
       };
     } catch {
       return null;
     }
-  });
+  }
+
+  // Do not cache own recipes (FR-10 rule: "Do not cache own recipes")
+  if (recipe.id.startsWith("own-")) {
+    return compute();
+  }
+
+  const recipeCacheKey = `nutrition:recipe:${recipe.id}`;
+  return cached<RecipeNutrition | null>(recipeCacheKey, 24 * 60 * 60, compute);
 }

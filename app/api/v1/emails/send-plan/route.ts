@@ -89,7 +89,8 @@ export async function POST(req: NextRequest) {
     // 4. Build grocery list
     const groceriesRaw = await buildGroceryList(
       planItemsRaw.map((p) => ({ recipe_id: p.recipe_id, servings: p.servings })),
-      pantryItems ?? []
+      pantryItems ?? [],
+      { userId: user.id, db: supabase }
     );
 
     // 5. Format for buildPlanEmail

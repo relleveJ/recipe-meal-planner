@@ -21,7 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CalendarPlus, Loader2, Search, Utensils } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { CalendarPlus, Loader2, Search, Utensils, ChefHat } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 
@@ -56,9 +57,34 @@ export function AddToPlanDialog({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<{ id: string; title: string }[]>([]);
   const [searching, setSearching] = useState(false);
+  const [ownRecipes, setOwnRecipes] = useState<{ id: string; title: string }[]>([]);
+  const [loadingOwn, setLoadingOwn] = useState(false);
+  const [ownLoaded, setOwnLoaded] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState<{ id: string; title: string } | null>(
     fixedRecipeId && fixedRecipeTitle ? { id: fixedRecipeId, title: fixedRecipeTitle } : null
   );
+
+  async function loadOwnRecipes() {
+    if (ownLoaded) return;
+    setLoadingOwn(true);
+    try {
+      const res = await fetch("/api/v1/my-recipes");
+      if (res.ok) {
+        const data = await res.json();
+        setOwnRecipes(
+          (data.recipes ?? []).map((r: { recipe_id: string; title: string }) => ({
+            id: r.recipe_id,
+            title: r.title,
+          }))
+        );
+        setOwnLoaded(true);
+      }
+    } catch {
+      // Graceful
+    } finally {
+      setLoadingOwn(false);
+    }
+  }
 
   // Form fields
   const [date, setDate] = useState(
@@ -166,50 +192,9 @@ export function AddToPlanDialog({
           {/* Recipe Selection */}
           {!fixedRecipeId && (
             <div className="space-y-2">
-              <Label htmlFor="search-recipe">Search Recipe</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="search-recipe"
-                  type="text"
-                  placeholder="e.g. Pasta, Salad..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleSearch}
-                  disabled={searching}
-                  className="gap-1.5"
-                >
-                  {searching ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Search className="size-4" />
-                  )}
-                  <span>Find</span>
-                </Button>
-              </div>
+              <Label>Select Recipe</Label>
 
-              {/* Recipe Results list */}
-              {searchResults.length > 0 && !selectedRecipe && (
-                <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
-                  {searchResults.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setSelectedRecipe(r)}
-                      className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
-                    >
-                      <span className="truncate">{r.title}</span>
-                      <span className="text-muted-foreground ml-2 shrink-0">Select</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {selectedRecipe && (
+              {selectedRecipe ? (
                 <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-2.5 text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <Utensils className="size-4 text-primary shrink-0" />
@@ -225,6 +210,87 @@ export function AddToPlanDialog({
                     Change
                   </Button>
                 </div>
+              ) : (
+                <Tabs defaultValue="search" className="w-full">
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="search">Search</TabsTrigger>
+                    <TabsTrigger value="own" onClick={loadOwnRecipes} className="gap-1.5">
+                      <ChefHat className="size-3.5" />
+                      <span>My Recipes</span>
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="search" className="space-y-2 pt-2">
+                    <div className="flex gap-2">
+                      <Input
+                        id="search-recipe"
+                        type="text"
+                        placeholder="e.g. Pasta, Salad..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSearch}
+                        disabled={searching}
+                        className="gap-1.5"
+                      >
+                        {searching ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Search className="size-4" />
+                        )}
+                        <span>Find</span>
+                      </Button>
+                    </div>
+
+                    {searchResults.length > 0 && (
+                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                        {searchResults.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedRecipe(r)}
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                          >
+                            <span className="truncate">{r.title}</span>
+                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  <TabsContent value="own" className="space-y-2 pt-2">
+                    {loadingOwn ? (
+                      <div className="flex items-center justify-center p-4 text-xs text-muted-foreground gap-2">
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Loading your recipes...</span>
+                      </div>
+                    ) : ownRecipes.length === 0 ? (
+                      <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground space-y-1">
+                        <p>No custom recipes found.</p>
+                        <p className="text-[11px]">Create recipes in &quot;My Recipes&quot; to plan them here.</p>
+                      </div>
+                    ) : (
+                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                        {ownRecipes.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedRecipe(r)}
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                          >
+                            <span className="truncate">{r.title}</span>
+                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+                </Tabs>
               )}
             </div>
           )}

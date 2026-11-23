@@ -69,7 +69,10 @@ export async function GET(req: NextRequest) {
     }
 
     // 3. Build grocery list with deduplication and pantry subtraction
-    const generatedList = await buildGroceryList(planItems, pantryItems);
+    const generatedList = await buildGroceryList(planItems, pantryItems, {
+      userId: user.id,
+      db: supabase,
+    });
 
     // 4. Merge checked status
     const items = generatedList.map((item) => ({

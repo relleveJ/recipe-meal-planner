@@ -1,7 +1,7 @@
-import { cached } from "@/lib/cache";
-import { lookup } from "@/lib/services/themealdb";
+import { getRecipe } from "@/lib/recipes";
 import { DEFAULT_SERVINGS } from "@/lib/nutrition";
 import { parseMeasure } from "@/lib/measure";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type GroceryItem = {
   key: string;
@@ -36,11 +36,15 @@ function formatAmount(amount: number): string {
 }
 
 /**
- * Generates grocery list from meal plan items, merging duplicates and subtracting pantry items (FR-10).
+ * Generates grocery list from meal plan items, merging duplicates and subtracting pantry items (FR-17).
  */
 export async function buildGroceryList(
   planItems: PlanItemInput[],
-  pantryItems: PantryItemInput[] = []
+  pantryItems: PantryItemInput[] = [],
+  options?: {
+    userId?: string;
+    db?: SupabaseClient;
+  }
 ): Promise<GroceryItem[]> {
   if (planItems.length === 0) return [];
 
@@ -54,12 +58,11 @@ export async function buildGroceryList(
   const ingredientsMap = new Map<string, IngredientEntry[]>();
 
   for (const item of planItems) {
-    const recipe = await cached(`recipe:${item.recipe_id}`, 24 * 60 * 60, () =>
-      lookup(item.recipe_id)
-    );
+    const recipe = await getRecipe(item.recipe_id, options);
     if (!recipe) continue;
 
-    const scale = (Number(item.servings) || 1) / DEFAULT_SERVINGS;
+    const baseServings = recipe.servings ?? DEFAULT_SERVINGS;
+    const scale = (Number(item.servings) || 1) / baseServings;
 
     for (const ing of recipe.ingredients) {
       const normName = normalizeName(ing.name);

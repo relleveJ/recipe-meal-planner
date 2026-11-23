@@ -1,17 +1,37 @@
 import { NextResponse } from "next/server";
 import { errorResponse, handleError } from "@/lib/api";
-import { cached } from "@/lib/cache";
-import { lookup } from "@/lib/services/themealdb";
+import { requireUser } from "@/lib/auth";
+import { getRecipe } from "@/lib/recipes";
 import { getRecipeNutrition } from "@/lib/nutrition";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-// GET /api/v1/recipes/{id}  (public, FR-06)
+// GET /api/v1/recipes/{id} (FR-08, FR-10)
 export async function GET(_req: Request, { params }: Ctx) {
   const { id } = await params;
+
   try {
-    const recipe = await cached(`recipe:${id}`, 24 * 60 * 60, () => lookup(id));
-    if (!recipe) return errorResponse(404, "NOT_FOUND", "Recipe not found");
+    let authUser = null;
+
+    if (id.startsWith("own-")) {
+      const auth = await requireUser();
+      if (!auth) {
+        return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view your recipe");
+      }
+      if (!auth.is_active || (auth as unknown) instanceof Response) {
+        return errorResponse(403, "FORBIDDEN", "Your account is deactivated.");
+      }
+      authUser = auth;
+    }
+
+    const recipe = await getRecipe(id, {
+      userId: authUser?.user.id,
+      db: authUser?.supabase,
+    });
+
+    if (!recipe) {
+      return errorResponse(404, "NOT_FOUND", "Recipe not found");
+    }
 
     let nutrition = null;
     try {

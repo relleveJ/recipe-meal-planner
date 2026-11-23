@@ -24,6 +24,7 @@ import {
   Loader2,
   ArrowLeft,
   Info,
+  Edit2,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
@@ -161,20 +162,34 @@ function RecipeDetailContent({ params }: PageProps) {
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{recipe.title}</h1>
           </div>
 
-          {/* Source Link & Credit (FR-06) */}
-          <div className="flex flex-col gap-1 text-xs text-muted-foreground pt-2">
-            <p>
-              Recipe data from{" "}
-              <a
-                href={recipe.source}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium underline underline-offset-4 text-foreground inline-flex items-center gap-1"
-              >
-                TheMealDB <ExternalLink className="size-3" />
-              </a>
-            </p>
-          </div>
+          {/* Source Link & Credit or Own Recipe Actions (FR-08, FR-10) */}
+          {recipe.id.startsWith("own-") ? (
+            <div className="flex items-center gap-2 pt-2">
+              <Badge variant="secondary">My Custom Recipe</Badge>
+              <Link href="/my-recipes">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                  <Edit2 className="size-3.5" />
+                  <span>Edit in My Recipes</span>
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            recipe.source && (
+              <div className="flex flex-col gap-1 text-xs text-muted-foreground pt-2">
+                <p>
+                  Recipe data from{" "}
+                  <a
+                    href={recipe.source}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium underline underline-offset-4 text-foreground inline-flex items-center gap-1"
+                  >
+                    TheMealDB <ExternalLink className="size-3" />
+                  </a>
+                </p>
+              </div>
+            )
+          )}
         </div>
       </div>
 
