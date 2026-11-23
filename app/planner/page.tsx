@@ -54,6 +54,17 @@ type MealItem = {
   servings: number;
 };
 
+type MealNutrition = {
+  itemId: string;
+  slot: string;
+  recipeTitle: string;
+  servings: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+};
+
 type DayNutrition = {
   date: string;
   calories: number;
@@ -61,6 +72,7 @@ type DayNutrition = {
   carbs: number;
   fat: number;
   status: DayCalorieStatus;
+  meals?: MealNutrition[];
 };
 
 type WeekNutrition = {
@@ -102,6 +114,16 @@ function PlannerContent() {
   const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [expandedNutItems, setExpandedNutItems] = useState<Set<string>>(new Set());
+
+  function toggleNutItem(id: string) {
+    setExpandedNutItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const refreshPlan = useCallback(() => {
     setLoading(true);
@@ -441,12 +463,21 @@ function PlannerContent() {
                     const slotItems = items.filter(
                       (item) => item.plan_date === dateStr && item.slot === slotKey
                     );
+                    const slotCalories = slotItems.reduce((acc, it) => {
+                      const m = dayNutrition.meals?.find((nut) => nut.itemId === it.id);
+                      return acc + (m?.calories || 0);
+                    }, 0);
 
                     return (
                       <div key={slotKey} className="space-y-1.5">
                         <div className="flex items-center justify-between px-1">
-                          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                            {slotLabel}
+                          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                            <span>{slotLabel}</span>
+                            {slotCalories > 0 && (
+                              <span className="text-[10px] font-normal text-muted-foreground/80 lowercase">
+                                ({slotCalories} kcal)
+                              </span>
+                            )}
                           </span>
                           <AddToPlanDialog
                             defaultDate={dateStr}
@@ -469,64 +500,91 @@ function PlannerContent() {
                             Empty
                           </div>
                         ) : (
-                          slotItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="group rounded-md border bg-card p-2 text-xs shadow-2xs space-y-1.5"
-                            >
-                              <div className="flex items-start justify-between gap-1">
-                                <Link
-                                  href={`/recipes/${item.recipe_id}`}
-                                  className="font-medium text-foreground hover:underline line-clamp-2"
-                                >
-                                  {item.recipe_title}
-                                </Link>
-                                <span className="shrink-0 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                                  {item.servings}x
-                                </span>
-                              </div>
+                          slotItems.map((item) => {
+                            const mealNut = dayNutrition.meals?.find((m) => m.itemId === item.id);
+                            const isExpanded = expandedNutItems.has(item.id);
 
-                              {/* Item actions */}
-                              <div className="flex items-center justify-end gap-1 pt-1 border-t border-border/40">
-                                <button
-                                  type="button"
-                                  onClick={() => openServingsDialog(item)}
-                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                                  title="Change servings"
-                                  aria-label={`Change servings for ${item.recipe_title}`}
-                                >
-                                  <Scale className="size-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openMoveDialog(item)}
-                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                                  title="Move to another day or slot"
-                                  aria-label={`Move ${item.recipe_title}`}
-                                >
-                                  <Move className="size-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openReplaceDialog(item)}
-                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
-                                  title="Replace with another recipe"
-                                  aria-label={`Replace ${item.recipe_title}`}
-                                >
-                                  <Repeat className="size-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteItem(item.id, item.recipe_title)}
-                                  className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-muted"
-                                  title="Remove from plan"
-                                  aria-label={`Remove ${item.recipe_title}`}
-                                >
-                                  <Trash2 className="size-3" />
-                                </button>
+                            return (
+                              <div
+                                key={item.id}
+                                className="group rounded-md border bg-card p-2 text-xs shadow-2xs space-y-1.5"
+                              >
+                                <div className="flex items-start justify-between gap-1">
+                                  <Link
+                                    href={`/recipes/${item.recipe_id}`}
+                                    className="font-medium text-foreground hover:underline line-clamp-2"
+                                  >
+                                    {item.recipe_title}
+                                  </Link>
+                                  <div className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono">
+                                    <span>{item.servings}x</span>
+                                    {mealNut && mealNut.calories > 0 && (
+                                      <span>• {mealNut.calories} kcal</span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {isExpanded && mealNut && (
+                                  <div className="rounded bg-muted/70 p-1.5 text-[10px] text-muted-foreground flex justify-between font-mono">
+                                    <span>P: {mealNut.protein}g</span>
+                                    <span>C: {mealNut.carbs}g</span>
+                                    <span>F: {mealNut.fat}g</span>
+                                  </div>
+                                )}
+
+                                {/* Item actions */}
+                                <div className="flex items-center justify-end gap-1 pt-1 border-t border-border/40">
+                                  {mealNut && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleNutItem(item.id)}
+                                      className={`p-1 rounded hover:bg-muted ${isExpanded ? "text-amber-500 font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                                      title={isExpanded ? "Hide macros" : "Show nutrition macros (P/C/F)"}
+                                      aria-label={`Toggle macros for ${item.recipe_title}`}
+                                    >
+                                      <Flame className="size-3" />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openServingsDialog(item)}
+                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                    title="Change servings"
+                                    aria-label={`Change servings for ${item.recipe_title}`}
+                                  >
+                                    <Scale className="size-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openMoveDialog(item)}
+                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                    title="Move to another day or slot"
+                                    aria-label={`Move ${item.recipe_title}`}
+                                  >
+                                    <Move className="size-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openReplaceDialog(item)}
+                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                    title="Replace with another recipe"
+                                    aria-label={`Replace ${item.recipe_title}`}
+                                  >
+                                    <Repeat className="size-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteItem(item.id, item.recipe_title)}
+                                    className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-muted"
+                                    title="Remove from plan"
+                                    aria-label={`Remove ${item.recipe_title}`}
+                                  >
+                                    <Trash2 className="size-3" />
+                                  </button>
+                                </div>
                               </div>
-                            </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
                     );

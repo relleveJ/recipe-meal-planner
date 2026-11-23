@@ -54,6 +54,7 @@ export async function GET(req: NextRequest) {
         carbs: 0,
         fat: 0,
         status: getCalorieStatus(0, goal),
+        meals: [],
       }));
 
       return NextResponse.json({
@@ -112,25 +113,65 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    // 5. Aggregate nutrition per day and track incomplete
+    // 5. Aggregate nutrition per day, per meal, and track incomplete
+    type MealNutDetail = {
+      itemId: string;
+      slot: string;
+      recipeTitle: string;
+      servings: number;
+      calories: number;
+      protein: number;
+      carbs: number;
+      fat: number;
+    };
+
     const dayTotals: Record<string, Nutrition> = {};
+    const dayMeals: Record<string, MealNutDetail[]> = {};
     for (const d of dates) {
       dayTotals[d] = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+      dayMeals[d] = [];
     }
 
     for (const item of planItems) {
       const perServing = nutritionMap.get(item.recipe_id);
-      if (!perServing) {
-        incompleteSet.add(item.recipe_title);
-        continue;
-      }
-
       const servings = Number(item.servings) || 1;
       const targetDate = item.plan_date;
 
       if (!dayTotals[targetDate]) {
         dayTotals[targetDate] = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+        dayMeals[targetDate] = [];
       }
+
+      if (!perServing) {
+        incompleteSet.add(item.recipe_title);
+        dayMeals[targetDate].push({
+          itemId: item.id,
+          slot: item.slot,
+          recipeTitle: item.recipe_title,
+          servings,
+          calories: 0,
+          protein: 0,
+          carbs: 0,
+          fat: 0,
+        });
+        continue;
+      }
+
+      const itemCalories = Math.round(perServing.calories * servings);
+      const itemProtein = Math.round(perServing.protein * servings * 10) / 10;
+      const itemCarbs = Math.round(perServing.carbs * servings * 10) / 10;
+      const itemFat = Math.round(perServing.fat * servings * 10) / 10;
+
+      dayMeals[targetDate].push({
+        itemId: item.id,
+        slot: item.slot,
+        recipeTitle: item.recipe_title,
+        servings,
+        calories: itemCalories,
+        protein: itemProtein,
+        carbs: itemCarbs,
+        fat: itemFat,
+      });
 
       dayTotals[targetDate].calories += perServing.calories * servings;
       dayTotals[targetDate].protein += perServing.protein * servings;
@@ -163,6 +204,7 @@ export async function GET(req: NextRequest) {
         carbs,
         fat,
         status: getCalorieStatus(calories, goal),
+        meals: dayMeals[date] ?? [],
       };
     });
 

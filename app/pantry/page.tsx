@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, Suspense } from "react";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -29,6 +30,7 @@ import {
   Loader2,
   AlertCircle,
   PackageOpen,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -215,14 +217,22 @@ function PantryContent() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <Package className="size-7 text-primary" />
-          <span>Pantry Inventory</span>
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Keep track of ingredients you already have at home so they are automatically subtracted from your grocery list.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
+            <Package className="size-7 text-primary" />
+            <span>Pantry Inventory</span>
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Keep track of ingredients you already have at home so they are automatically subtracted from your grocery list.
+          </p>
+        </div>
+        <Link href="/suggestions#pantry">
+          <Button variant="outline" className="gap-2 shadow-2xs">
+            <Sparkles className="size-4 text-amber-500" />
+            <span>What Can I Cook?</span>
+          </Button>
+        </Link>
       </div>
 
       {/* Add Items Grid: Manual & Barcode */}

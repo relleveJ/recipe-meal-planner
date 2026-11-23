@@ -22,6 +22,7 @@ import {
   Loader2,
   Sparkles,
   UtensilsCrossed,
+  Package,
 } from "lucide-react";
 import type { Weather } from "@/lib/services/openmeteo";
 import type { RecipeSummary } from "@/lib/services/themealdb";
@@ -38,6 +39,13 @@ const DEFAULT_CATEGORIES = [
   "Side",
 ];
 
+type PantrySuggestion = {
+  id: string;
+  title: string;
+  image: string | null;
+  matches: string[];
+};
+
 function SuggestionsContent() {
   const [weatherData, setWeatherData] = useState<{
     weather: Weather;
@@ -50,8 +58,14 @@ function SuggestionsContent() {
   const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
   const [drinksLoading, setDrinksLoading] = useState(true);
 
+  const [pantryData, setPantryData] = useState<{
+    recipes: PantrySuggestion[];
+    pantryCount: number;
+  } | null>(null);
+  const [pantryLoading, setPantryLoading] = useState(true);
+
   useEffect(() => {
-    // 1. Fetch weather suggestions (FR-13)
+    // 1. Fetch weather suggestions (FR-12)
     async function loadWeather() {
       try {
         const res = await fetch("/api/v1/suggestions/weather");
@@ -71,7 +85,7 @@ function SuggestionsContent() {
       }
     }
 
-    // 2. Fetch drink suggestions (FR-14)
+    // 2. Fetch drink suggestions
     async function loadDrinks() {
       try {
         const res = await fetch("/api/v1/suggestions/drinks");
@@ -88,8 +102,26 @@ function SuggestionsContent() {
       }
     }
 
+    // 3. Fetch pantry suggestions (FR-21)
+    async function loadPantry() {
+      try {
+        const res = await fetch("/api/v1/pantry/suggestions");
+        if (res.ok) {
+          const data = await res.json();
+          setPantryData(data);
+        } else {
+          setPantryData(null);
+        }
+      } catch {
+        setPantryData(null);
+      } finally {
+        setPantryLoading(false);
+      }
+    }
+
     loadWeather();
     loadDrinks();
+    loadPantry();
   }, []);
 
   return (
@@ -214,6 +246,86 @@ function SuggestionsContent() {
                 </Link>
               ))}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pantry Recipe Suggestions (FR-21) */}
+      {!pantryLoading && pantryData && (
+        <Card id="pantry">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-xl flex items-center gap-2">
+                  <Package className="size-5 text-emerald-600" />
+                  <span>From Your Pantry</span>
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  Recipes you can make using ingredients found in your pantry.
+                </CardDescription>
+              </div>
+              <Link href="/pantry">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                  <span>Manage Pantry ({pantryData.pantryCount})</span>
+                  <ArrowRight className="size-3" />
+                </Button>
+              </Link>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {pantryData.pantryCount === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground space-y-2">
+                <p>Your pantry is empty.</p>
+                <p className="text-xs">
+                  Add items like chicken, pasta, onions, or rice to your pantry to get matched recipe suggestions!
+                </p>
+                <Link href="/pantry" className="inline-block pt-2">
+                  <Button size="sm">Go to Pantry</Button>
+                </Link>
+              </div>
+            ) : pantryData.recipes.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground space-y-1">
+                <p>No recipe matches found for your current pantry items.</p>
+                <p className="text-xs">
+                  Try adding common staple ingredients like eggs, beef, chicken, or potatoes.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {pantryData.recipes.map((recipe) => (
+                  <Link
+                    key={recipe.id}
+                    href={`/recipes/${recipe.id}`}
+                    className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-2xs hover:border-primary/50 transition-colors"
+                  >
+                    {recipe.image && (
+                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                        <Image
+                          src={recipe.image}
+                          alt={recipe.title}
+                          fill
+                          sizes="(max-width: 768px) 100vw, 33vw"
+                          className="object-cover group-hover:scale-105 transition-transform duration-200"
+                          unoptimized
+                        />
+                      </div>
+                    )}
+                    <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                      <p className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors">
+                        {recipe.title}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {recipe.matches.map((m) => (
+                          <Badge key={m} variant="secondary" className="text-[10px] capitalize">
+                            Uses {m}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
