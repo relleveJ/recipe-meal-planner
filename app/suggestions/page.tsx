@@ -1,8 +1,286 @@
-export default function Page() {
+"use client";
+
+import { useEffect, useState, Suspense } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CardFooter,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  CloudSun,
+  CloudRain,
+  Thermometer,
+  GlassWater,
+  ArrowRight,
+  Loader2,
+  Sparkles,
+  UtensilsCrossed,
+} from "lucide-react";
+import type { Weather } from "@/lib/services/openmeteo";
+import type { RecipeSummary } from "@/lib/services/themealdb";
+import type { DrinkSummary } from "@/lib/services/thecocktaildb";
+
+const DEFAULT_CATEGORIES = [
+  "Chicken",
+  "Pasta",
+  "Seafood",
+  "Beef",
+  "Vegetarian",
+  "Soup",
+  "Dessert",
+  "Side",
+];
+
+function SuggestionsContent() {
+  const [weatherData, setWeatherData] = useState<{
+    weather: Weather;
+    categories: string[];
+    recipes: RecipeSummary[];
+  } | null>(null);
+  const [weatherError, setWeatherError] = useState<string | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(true);
+
+  const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
+  const [drinksLoading, setDrinksLoading] = useState(true);
+
+  useEffect(() => {
+    // 1. Fetch weather suggestions (FR-13)
+    async function loadWeather() {
+      try {
+        const res = await fetch("/api/v1/suggestions/weather");
+        if (!res.ok) {
+          const err = await res.json();
+          setWeatherError(err.error?.message || "Weather suggestions unavailable");
+          setWeatherData(null);
+          return;
+        }
+        const data = await res.json();
+        setWeatherData(data);
+      } catch {
+        setWeatherError("Weather suggestions unavailable");
+        setWeatherData(null);
+      } finally {
+        setWeatherLoading(false);
+      }
+    }
+
+    // 2. Fetch drink suggestions (FR-14)
+    async function loadDrinks() {
+      try {
+        const res = await fetch("/api/v1/suggestions/drinks");
+        if (res.ok) {
+          const data = await res.json();
+          setDrinks(data.drinks ?? []);
+        } else {
+          setDrinks([]);
+        }
+      } catch {
+        setDrinks([]);
+      } finally {
+        setDrinksLoading(false);
+      }
+    }
+
+    loadWeather();
+    loadDrinks();
+  }, []);
+
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Suggestions</h1>
-      <p className="mt-2 text-muted-foreground">TODO: FR-13, FR-14. Weather and drink suggestions.</p>
+    <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
+          <Sparkles className="size-7 text-amber-500" />
+          <span>Smart Suggestions</span>
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Personalized meal recommendations based on current weather in your city and non-alcoholic drink pairings.
+        </p>
+      </div>
+
+      {/* Weather Section (FR-13) */}
+      {weatherLoading ? (
+        <Card className="p-8 text-center">
+          <div className="flex items-center justify-center gap-2 text-muted-foreground">
+            <Loader2 className="size-5 animate-spin" />
+            <span>Loading weather forecast & meal ideas...</span>
+          </div>
+        </Card>
+      ) : weatherData ? (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-xl flex items-center gap-2">
+                <CloudSun className="size-5 text-amber-500" />
+                <span>Weather in {weatherData.weather.city}</span>
+              </CardTitle>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="flex items-center gap-1 font-semibold text-foreground">
+                  <Thermometer className="size-3.5 text-red-500" />
+                  {weatherData.weather.temperatureC}°C
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <CloudRain className="size-3.5 text-blue-500" />
+                  {weatherData.weather.rainChancePercent}% Rain
+                </span>
+              </div>
+            </div>
+            <CardDescription>
+              Suggested categories for today:{" "}
+              <strong className="text-foreground">{weatherData.categories.join(", ")}</strong>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <h3 className="text-sm font-semibold">Recommended Meals</h3>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {weatherData.recipes.map((item) => (
+                <Card key={item.id} className="overflow-hidden flex flex-col group">
+                  {item.image ? (
+                    <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                      <Image
+                        src={item.image}
+                        alt={item.title}
+                        fill
+                        sizes="(max-width: 640px) 50vw, 25vw"
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                        unoptimized
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
+                      <UtensilsCrossed className="size-6" />
+                    </div>
+                  )}
+                  <CardHeader className="p-3 flex-1 pb-2">
+                    <CardTitle className="line-clamp-2 text-xs font-semibold">
+                      {item.title}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardFooter className="p-3 pt-0">
+                    <Link href={`/recipes/${item.id}`} className="w-full">
+                      <Button variant="outline" size="xs" className="w-full text-[11px]">
+                        View Recipe
+                      </Button>
+                    </Link>
+                  </CardFooter>
+                </Card>
+              ))}
+            </div>
+          </CardContent>
+          <CardFooter className="border-t pt-3 flex justify-between text-xs text-muted-foreground">
+            <span>Powered by Open-Meteo & TheMealDB</span>
+            <Link href="/profile" className="text-primary hover:underline">
+              Change city in Profile &rarr;
+            </Link>
+          </CardFooter>
+        </Card>
+      ) : (
+        /* Fallback category links when weather fails or city is not set */
+        <Card className="border-dashed">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <UtensilsCrossed className="size-5 text-primary" />
+              <span>Explore by Category</span>
+            </CardTitle>
+            <CardDescription>
+              {weatherError === "Set your city in your Profile first." ? (
+                <span>
+                  You haven&apos;t set a city yet.{" "}
+                  <Link href="/profile" className="text-primary font-medium underline underline-offset-2">
+                    Set your city in your Profile
+                  </Link>{" "}
+                  to receive weather-based meal recommendations.
+                </span>
+              ) : (
+                <span>Weather data is temporarily unavailable. Browse popular categories below:</span>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              {DEFAULT_CATEGORIES.map((cat) => (
+                <Link key={cat} href={`/recipes?category=${encodeURIComponent(cat)}`}>
+                  <Button variant="outline" size="sm" className="gap-1.5">
+                    <span>{cat}</span>
+                    <ArrowRight className="size-3 text-muted-foreground" />
+                  </Button>
+                </Link>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Drink Suggestions Card (FR-14) - hidden if call fails */}
+      {!drinksLoading && drinks.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <GlassWater className="size-5 text-blue-500" />
+              <span>Refreshing Non-Alcoholic Drinks</span>
+            </CardTitle>
+            <CardDescription>
+              Pair your meals with delicious mocktails and beverages from TheCocktailDB.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {drinks.map((drink) => (
+                <div
+                  key={drink.id}
+                  className="flex items-center gap-3 rounded-lg border bg-card p-3 shadow-2xs"
+                >
+                  {drink.image && (
+                    <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                      <Image
+                        src={drink.image}
+                        alt={drink.name}
+                        fill
+                        sizes="56px"
+                        className="object-cover"
+                        unoptimized
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{drink.name}</p>
+                    <Badge variant="secondary" className="mt-1 text-[10px] font-normal">
+                      Non-Alcoholic
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+          <CardFooter className="border-t pt-3 text-xs text-muted-foreground">
+            <span>Beverage data from TheCocktailDB</span>
+          </CardFooter>
+        </Card>
+      )}
     </main>
+  );
+}
+
+export default function SuggestionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto flex min-h-[60vh] max-w-5xl items-center justify-center p-6">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-6 animate-spin" />
+            <span>Loading suggestions...</span>
+          </div>
+        </main>
+      }
+    >
+      <SuggestionsContent />
+    </Suspense>
   );
 }

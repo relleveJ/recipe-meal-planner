@@ -21,6 +21,9 @@ import {
   Loader2,
   Calendar,
   Sparkles,
+  CloudSun,
+  Thermometer,
+  CloudRain,
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
@@ -75,6 +78,12 @@ function DashboardContent() {
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [nutrition, setNutrition] = useState<NutritionSummary | null>(null);
   const [goal, setGoal] = useState<number | null>(null);
+  const [weatherInfo, setWeatherInfo] = useState<{
+    city: string;
+    temperatureC: number;
+    rainChancePercent: number;
+    category: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -84,9 +93,10 @@ function DashboardContent() {
       setLoading(true);
       try {
         const monday = mondayOf(todayStr);
-        const [planRes, nutRes] = await Promise.all([
+        const [planRes, nutRes, weatherRes] = await Promise.all([
           fetch(`/api/v1/meal-plans?week=${monday}`),
           fetch(`/api/v1/meal-plans/nutrition?week=${monday}`),
+          fetch("/api/v1/suggestions/weather").catch(() => null),
         ]);
 
         if (!active) return;
@@ -108,6 +118,18 @@ function DashboardContent() {
               carbs: todayNut.carbs,
               fat: todayNut.fat,
               status: todayNut.status,
+            });
+          }
+        }
+
+        if (weatherRes && weatherRes.ok) {
+          const wData = await weatherRes.json();
+          if (wData.weather) {
+            setWeatherInfo({
+              city: wData.weather.city,
+              temperatureC: wData.weather.temperatureC,
+              rainChancePercent: wData.weather.rainChancePercent,
+              category: wData.categories?.[0] ?? "Seasonal",
             });
           }
         }
@@ -187,64 +209,107 @@ function DashboardContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {/* Calorie & Nutrition Summary Card */}
-          <Card className="md:col-span-1">
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <Flame className="size-5 text-orange-500" />
-                  <span>Today&apos;s Calories</span>
-                </span>
-                {nutrition && renderStatusBadge(nutrition.status)}
-              </CardTitle>
-              <CardDescription>Daily intake progress against goal</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-xl border bg-muted/30 p-4 text-center">
-                <p className="text-xs text-muted-foreground font-medium">TOTAL CONSUMED</p>
-                <p className="text-3xl font-extrabold tracking-tight mt-1">
-                  {nutrition?.calories ?? 0}{" "}
-                  <span className="text-sm font-normal text-muted-foreground">kcal</span>
-                </p>
-                {goal ? (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Goal: <strong className="text-foreground">{goal} kcal</strong>
+          <div className="space-y-6 md:col-span-1">
+            {/* Calorie & Nutrition Summary Card */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <Flame className="size-5 text-orange-500" />
+                    <span>Today&apos;s Calories</span>
+                  </span>
+                  {nutrition && renderStatusBadge(nutrition.status)}
+                </CardTitle>
+                <CardDescription>Daily intake progress against goal</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-xl border bg-muted/30 p-4 text-center">
+                  <p className="text-xs text-muted-foreground font-medium">TOTAL CONSUMED</p>
+                  <p className="text-3xl font-extrabold tracking-tight mt-1">
+                    {nutrition?.calories ?? 0}{" "}
+                    <span className="text-sm font-normal text-muted-foreground">kcal</span>
                   </p>
-                ) : (
-                  <div className="mt-3 pt-3 border-t text-xs">
-                    <p className="text-muted-foreground">No calorie goal configured.</p>
-                    <Link
-                      href="/profile"
-                      className="text-primary font-medium underline underline-offset-2 hover:text-primary/80 mt-1 inline-block"
-                    >
-                      Set daily calorie goal in Profile
-                    </Link>
-                  </div>
-                )}
-              </div>
+                  {goal ? (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Goal: <strong className="text-foreground">{goal} kcal</strong>
+                    </p>
+                  ) : (
+                    <div className="mt-3 pt-3 border-t text-xs">
+                      <p className="text-muted-foreground">No calorie goal configured.</p>
+                      <Link
+                        href="/profile"
+                        className="text-primary font-medium underline underline-offset-2 hover:text-primary/80 mt-1 inline-block"
+                      >
+                        Set daily calorie goal in Profile
+                      </Link>
+                    </div>
+                  )}
+                </div>
 
-              {/* Macros Breakdown */}
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-lg border bg-card p-2">
-                  <span className="text-muted-foreground">Protein</span>
-                  <p className="font-bold text-sm mt-0.5">{nutrition?.protein ?? 0}g</p>
+                {/* Macros Breakdown */}
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="rounded-lg border bg-card p-2">
+                    <span className="text-muted-foreground">Protein</span>
+                    <p className="font-bold text-sm mt-0.5">{nutrition?.protein ?? 0}g</p>
+                  </div>
+                  <div className="rounded-lg border bg-card p-2">
+                    <span className="text-muted-foreground">Carbs</span>
+                    <p className="font-bold text-sm mt-0.5">{nutrition?.carbs ?? 0}g</p>
+                  </div>
+                  <div className="rounded-lg border bg-card p-2">
+                    <span className="text-muted-foreground">Fat</span>
+                    <p className="font-bold text-sm mt-0.5">{nutrition?.fat ?? 0}g</p>
+                  </div>
                 </div>
-                <div className="rounded-lg border bg-card p-2">
-                  <span className="text-muted-foreground">Carbs</span>
-                  <p className="font-bold text-sm mt-0.5">{nutrition?.carbs ?? 0}g</p>
-                </div>
-                <div className="rounded-lg border bg-card p-2">
-                  <span className="text-muted-foreground">Fat</span>
-                  <p className="font-bold text-sm mt-0.5">{nutrition?.fat ?? 0}g</p>
-                </div>
-              </div>
-            </CardContent>
-            <CardFooter className="border-t pt-4">
-              <Link href="/profile" className="text-xs text-muted-foreground hover:underline">
-                Adjust daily calorie target &rarr;
-              </Link>
-            </CardFooter>
-          </Card>
+              </CardContent>
+              <CardFooter className="border-t pt-4">
+                <Link href="/profile" className="text-xs text-muted-foreground hover:underline">
+                  Adjust daily calorie target &rarr;
+                </Link>
+              </CardFooter>
+            </Card>
+
+            {/* Weather & Suggestions Card */}
+            {weatherInfo && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <CloudSun className="size-4 text-amber-500" />
+                      <span>Weather & Food</span>
+                    </span>
+                    <Badge variant="secondary" className="text-xs font-normal">
+                      {weatherInfo.city}
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="flex items-center justify-between text-muted-foreground text-xs">
+                    <span className="flex items-center gap-1">
+                      <Thermometer className="size-3.5 text-red-500" />
+                      {weatherInfo.temperatureC}°C
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <CloudRain className="size-3.5 text-blue-500" />
+                      {weatherInfo.rainChancePercent}% rain
+                    </span>
+                  </div>
+                  <p className="text-xs">
+                    Suggested today: <strong className="text-foreground">{weatherInfo.category}</strong> recipes
+                  </p>
+                </CardContent>
+                <CardFooter className="pt-0">
+                  <Link
+                    href="/suggestions"
+                    className="text-xs text-primary hover:underline flex items-center gap-1 w-full justify-end"
+                  >
+                    <span>View suggestions</span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                </CardFooter>
+              </Card>
+            )}
+          </div>
 
           {/* Today's Meals Card */}
           <Card className="md:col-span-2">
