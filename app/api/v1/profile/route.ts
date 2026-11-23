@@ -119,15 +119,30 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("profiles")
       .update(updates)
       .eq("id", user.id)
       .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
-      .single();
+      .maybeSingle();
+
+    if (!data && !error) {
+      // Profile row didn't exist yet, create it
+      const { data: inserted, error: insertErr } = await supabase
+        .from("profiles")
+        .insert({ id: user.id, ...updates })
+        .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
+        .single();
+      data = inserted;
+      error = insertErr;
+    }
 
     if (error) {
       return handleError(error);
+    }
+
+    if (!data) {
+      return errorResponse(500, "INTERNAL", "Failed to retrieve profile");
     }
 
     return NextResponse.json({

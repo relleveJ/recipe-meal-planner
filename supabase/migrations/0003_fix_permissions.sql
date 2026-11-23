@@ -24,3 +24,14 @@ alter default privileges in schema public grant usage, select on sequences to au
 -- 6. Enforce column security on profiles: regular members must never update role or is_active directly
 revoke update on public.profiles from anon, authenticated;
 grant update (full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email) on public.profiles to authenticated;
+
+-- 7. Ensure profile insert policy exists for authenticated users (in case trigger was bypassed)
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'own profile insert'
+  ) then
+    create policy "own profile insert" on public.profiles for insert with check (auth.uid() = id);
+  end if;
+end
+$$;
