@@ -6,6 +6,7 @@ import { mondayOf } from "@/lib/dates";
 import { buildGroceryList } from "@/lib/grocery";
 import { buildPlanEmail } from "@/lib/email/plan-email";
 import { sendEmail } from "@/lib/services/gmail";
+import { logEmail } from "@/lib/email-log";
 
 const sendPlanSchema = z.object({
   week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format"),
@@ -113,7 +114,7 @@ export async function POST(req: NextRequest) {
       groceries: emailGroceries,
     });
 
-    // 6. Send email via Gmail SMTP
+    // 6. Send email via Gmail SMTP and log (FR-23, FR-24)
     const sendResult = await sendEmail({
       to: user.email,
       subject,
@@ -121,12 +122,31 @@ export async function POST(req: NextRequest) {
     });
 
     if (!sendResult.ok) {
+      await logEmail({
+        userId: user.id,
+        recipient: user.email,
+        subject,
+        kind: "plan",
+        weekStart,
+        status: "failed",
+        error: sendResult.error || "Failed to send email",
+      });
+
       return errorResponse(
         502,
         "BAD_GATEWAY",
         "We could not send the email. Please try again."
       );
     }
+
+    await logEmail({
+      userId: user.id,
+      recipient: user.email,
+      subject,
+      kind: "plan",
+      weekStart,
+      status: "sent",
+    });
 
     return NextResponse.json({ ok: true, messageId: sendResult.id });
   } catch (e) {

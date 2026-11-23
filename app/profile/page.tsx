@@ -33,6 +33,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import {
   User,
   MapPin,
@@ -46,6 +47,10 @@ import {
   ShieldAlert,
   Mail,
   KeyRound,
+  RefreshCw,
+  History,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 const ALLOWED_ALLERGENS = [
   "peanut",
@@ -96,7 +101,60 @@ export default function ProfilePage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Fetch current profile
+  // Email logs state (FR-24)
+  type EmailLogItem = {
+    id: string;
+    recipient: string;
+    subject: string;
+    kind: "plan" | "weekly";
+    week_start: string;
+    status: "sent" | "failed";
+    error: string | null;
+    created_at: string;
+  };
+  const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+
+  async function loadEmailLogs() {
+    setLogsLoading(true);
+    try {
+      const res = await fetch("/api/v1/emails/logs");
+      if (res.ok) {
+        const data = await res.json();
+        setEmailLogs(data.logs ?? []);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setLogsLoading(false);
+    }
+  }
+
+  async function handleResendEmail(log: EmailLogItem) {
+    setResendingId(log.id);
+    try {
+      const res = await fetch("/api/v1/emails/send-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ week: log.week_start }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Failed to resend email");
+      }
+      toast.success("Meal plan email resent successfully!");
+      loadEmailLogs();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to resend email";
+      toast.error(msg);
+      loadEmailLogs();
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  // Fetch current profile and email logs
   useEffect(() => {
     async function fetchProfile() {
       try {
@@ -128,6 +186,13 @@ export default function ProfilePage() {
     }
 
     fetchProfile();
+
+    fetch("/api/v1/emails/logs")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.logs) setEmailLogs(data.logs);
+      })
+      .catch(() => {});
   }, [router]);
 
   function toggleAllergen(allergen: string) {
@@ -528,6 +593,116 @@ export default function ProfilePage() {
             </Button>
           </CardFooter>
         </form>
+      </Card>
+
+      {/* Email History Card (FR-24) */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-xl flex items-center gap-2">
+                <History className="size-5 text-primary" />
+                <span>Email History</span>
+              </CardTitle>
+              <CardDescription>
+                Review meal plans and grocery lists sent to your email. If an email fails, you can resend it manually.
+              </CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadEmailLogs}
+              disabled={logsLoading}
+              className="gap-1.5 text-xs"
+            >
+              <RefreshCw className={`size-3.5 ${logsLoading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {emailLogs.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
+              No emails sent yet. You can use &quot;Email me this plan&quot; on the Meal Planner page or enable weekly emails.
+            </div>
+          ) : (
+            <div className="divide-y rounded-md border text-xs">
+              {emailLogs.map((log) => {
+                const dateStr = new Date(log.created_at).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+
+                return (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-muted/30 transition-colors"
+                  >
+                    <div className="space-y-1 min-w-[200px] flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-foreground text-sm">{log.subject}</span>
+                        <Badge variant="outline" className="text-[10px] uppercase font-mono">
+                          {log.kind}
+                        </Badge>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
+                        <span>To: {log.recipient}</span>
+                        <span>•</span>
+                        <span>Week of: {log.week_start}</span>
+                        <span>•</span>
+                        <span>{dateStr}</span>
+                      </div>
+                      {log.error && (
+                        <p className="text-[11px] text-destructive truncate max-w-md">
+                          Error: {log.error}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {log.status === "sent" ? (
+                        <Badge
+                          variant="secondary"
+                          className="gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                        >
+                          <CheckCircle2 className="size-3" />
+                          <span>Sent</span>
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="destructive"
+                          className="gap-1"
+                        >
+                          <XCircle className="size-3" />
+                          <span>Failed</span>
+                        </Badge>
+                      )}
+
+                      {log.status === "failed" && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => handleResendEmail(log)}
+                          disabled={resendingId === log.id}
+                          className="gap-1 text-xs"
+                        >
+                          {resendingId === log.id ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <RefreshCw className="size-3" />
+                          )}
+                          <span>Resend</span>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
       </Card>
 
       {/* Delete Account Card (FR-06) */}
