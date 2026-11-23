@@ -74,11 +74,20 @@ export async function GET(req: NextRequest) {
 
     if (itemsError) return handleError(itemsError);
 
-    const planItems = items ?? [];
+    type PlanItemRow = {
+      id: string;
+      plan_date: string;
+      slot: string;
+      recipe_id: string;
+      recipe_title: string;
+      servings: number;
+    };
+
+    const planItems: PlanItemRow[] = (items as unknown as PlanItemRow[]) ?? [];
     const incompleteSet = new Set<string>();
 
     // 4. Cache and fetch nutrition for unique recipes
-    const uniqueRecipeIds = Array.from(new Set(planItems.map((i) => i.recipe_id)));
+    const uniqueRecipeIds = Array.from(new Set(planItems.map((i: PlanItemRow) => i.recipe_id)));
     const nutritionMap = new Map<string, Nutrition | null>();
 
     await Promise.all(

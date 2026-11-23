@@ -11,6 +11,7 @@ const PROTECTED = [
   "/pantry",
   "/suggestions",
   "/profile",
+  "/admin",
 ];
 
 export async function proxy(request: NextRequest) {

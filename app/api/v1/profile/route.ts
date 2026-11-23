@@ -4,7 +4,26 @@ import { errorResponse, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Zod schema for updating profile (FR-04)
+export const ALLOWED_ALLERGENS = [
+  "peanut",
+  "tree nut",
+  "milk",
+  "egg",
+  "wheat/gluten",
+  "soy",
+  "fish",
+  "shellfish",
+  "sesame",
+] as const;
+
+export const DIETARY_PREFERENCES = [
+  "none",
+  "vegetarian",
+  "vegan",
+  "pescatarian",
+] as const;
+
+// Zod schema for updating profile (FR-05)
 const patchProfileSchema = z.object({
   full_name: z
     .string()
@@ -26,20 +45,26 @@ const patchProfileSchema = z.object({
     .max(10000, "Calorie goal must be between 500 and 10000")
     .nullable()
     .optional(),
+  dietary_preference: z.enum(DIETARY_PREFERENCES).optional(),
+  allergens: z.array(z.enum(ALLOWED_ALLERGENS)).optional(),
+  weekly_email: z.boolean().optional(),
 });
 
-// GET /api/v1/profile - Member endpoint (FR-04)
+// GET /api/v1/profile - Member endpoint (FR-05)
 export async function GET() {
   const auth = await requireUser();
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view your profile");
+  }
+  if (auth instanceof Response) {
+    return auth;
   }
   const { user, supabase } = auth;
 
   try {
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("full_name, city, daily_calorie_goal")
+      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -52,6 +77,10 @@ export async function GET() {
         full_name: profile?.full_name ?? "",
         city: profile?.city ?? null,
         daily_calorie_goal: profile?.daily_calorie_goal ?? null,
+        dietary_preference: profile?.dietary_preference ?? "none",
+        allergens: profile?.allergens ?? [],
+        weekly_email: profile?.weekly_email ?? false,
+        role: profile?.role ?? "member",
       },
       email: user.email ?? "",
     });
@@ -60,11 +89,14 @@ export async function GET() {
   }
 }
 
-// PATCH /api/v1/profile - Member endpoint (FR-04)
+// PATCH /api/v1/profile - Member endpoint (FR-05)
 export async function PATCH(req: NextRequest) {
   const auth = await requireUser();
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to update your profile");
+  }
+  if (auth instanceof Response) {
+    return auth;
   }
   const { user, supabase } = auth;
 
@@ -91,7 +123,7 @@ export async function PATCH(req: NextRequest) {
       .from("profiles")
       .update(updates)
       .eq("id", user.id)
-      .select("full_name, city, daily_calorie_goal")
+      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
       .single();
 
     if (error) {
@@ -103,6 +135,10 @@ export async function PATCH(req: NextRequest) {
         full_name: data.full_name,
         city: data.city,
         daily_calorie_goal: data.daily_calorie_goal,
+        dietary_preference: data.dietary_preference,
+        allergens: data.allergens,
+        weekly_email: data.weekly_email,
+        role: data.role,
       },
       email: user.email ?? "",
     });
@@ -111,12 +147,15 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-// DELETE /api/v1/profile - Member endpoint (FR-04)
+// DELETE /api/v1/profile - Member endpoint (FR-06)
 // Deletes user from auth.users via service-role admin client; all member tables cascade.
 export async function DELETE() {
   const auth = await requireUser();
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to delete your account");
+  }
+  if (auth instanceof Response) {
+    return auth;
   }
   const { user } = auth;
 

@@ -20,19 +20,46 @@ const NAV_LINKS = [
 export function SiteNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<{ email?: string } | null>(null);
+  const [user, setUser] = useState<{ id?: string; email?: string } | null>(null);
+  const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
+
+    async function loadUserRole(userId: string) {
+      try {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle();
+        setRole(profile?.role ?? null);
+      } catch {
+        setRole(null);
+      }
+    }
+
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
+      if (data.user) {
+        loadUserRole(data.user.id);
+      } else {
+        setRole(null);
+      }
       setLoading(false);
     });
+
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
+      if (session?.user) {
+        loadUserRole(session.user.id);
+      } else {
+        setRole(null);
+      }
     });
+
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -40,6 +67,7 @@ export function SiteNav() {
     const supabase = createClient();
     await supabase.auth.signOut();
     setUser(null);
+    setRole(null);
     router.push("/");
   }
 
@@ -75,6 +103,17 @@ export function SiteNav() {
             </Link>
           ))}
 
+          {role === "admin" && (
+            <Link
+              href="/admin"
+              className={`rounded-md px-2 py-1 text-sm transition-colors hover:bg-muted ${
+                pathname.startsWith("/admin") ? "font-semibold text-primary" : "text-primary/80 font-medium"
+              }`}
+            >
+              Admin
+            </Link>
+          )}
+
           {!loading &&
             (user ? (
               <Button variant="ghost" size="sm" onClick={handleSignOut}>
@@ -106,6 +145,17 @@ export function SiteNav() {
                 {label}
               </Link>
             ))}
+            {role === "admin" && (
+              <Link
+                href="/admin"
+                onClick={() => setMenuOpen(false)}
+                className={`rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted ${
+                  pathname.startsWith("/admin") ? "font-semibold text-primary" : "text-primary/80 font-medium"
+                }`}
+              >
+                Admin
+              </Link>
+            )}
             {!loading &&
               (user ? (
                 <Button

@@ -39,6 +39,12 @@ export default function LoginPage() {
     setLoading(false);
 
     if (error) {
+      if (
+        (error as { code?: string }).code === "user_banned" ||
+        error.message.toLowerCase().includes("banned")
+      ) {
+        return setMessage("This account is deactivated. Please contact the admin.");
+      }
       return setMessage(error.message);
     }
     router.push("/dashboard");
