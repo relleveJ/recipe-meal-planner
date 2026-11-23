@@ -1,15 +1,134 @@
-import { errorResponse } from "@/lib/api";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { errorResponse, handleError } from "@/lib/api";
+import { requireUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-// FR-04 (DELETE: use createAdminClient().auth.admin.deleteUser(id); rows cascade) - TODO: implement. Check the user's session (lib/supabase/server.ts) first.
+// Zod schema for updating profile (FR-04)
+const patchProfileSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(1, "Full name must be between 1 and 100 characters")
+    .max(100, "Full name must be between 1 and 100 characters")
+    .optional(),
+  city: z
+    .string()
+    .trim()
+    .max(100, "City must be up to 100 characters")
+    .nullable()
+    .optional()
+    .transform((val) => (val === "" ? null : val)),
+  daily_calorie_goal: z
+    .number()
+    .int("Calorie goal must be a whole number")
+    .min(500, "Calorie goal must be between 500 and 10000")
+    .max(10000, "Calorie goal must be between 500 and 10000")
+    .nullable()
+    .optional(),
+});
 
+// GET /api/v1/profile - Member endpoint (FR-04)
 export async function GET() {
-  return errorResponse(501, "NOT_IMPLEMENTED", "GET /api/v1/profile is not implemented yet.");
+  const auth = await requireUser();
+  if (!auth) {
+    return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view your profile");
+  }
+  const { user, supabase } = auth;
+
+  try {
+    const { data: profile, error } = await supabase
+      .from("profiles")
+      .select("full_name, city, daily_calorie_goal")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (error) {
+      return handleError(error);
+    }
+
+    return NextResponse.json({
+      profile: {
+        full_name: profile?.full_name ?? "",
+        city: profile?.city ?? null,
+        daily_calorie_goal: profile?.daily_calorie_goal ?? null,
+      },
+      email: user.email ?? "",
+    });
+  } catch (e) {
+    return handleError(e);
+  }
 }
 
-export async function PATCH() {
-  return errorResponse(501, "NOT_IMPLEMENTED", "PATCH /api/v1/profile is not implemented yet.");
+// PATCH /api/v1/profile - Member endpoint (FR-04)
+export async function PATCH(req: NextRequest) {
+  const auth = await requireUser();
+  if (!auth) {
+    return errorResponse(401, "UNAUTHORIZED", "You must be signed in to update your profile");
+  }
+  const { user, supabase } = auth;
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return errorResponse(400, "BAD_REQUEST", "Invalid JSON payload");
+  }
+
+  const result = patchProfileSchema.safeParse(body);
+  if (!result.success) {
+    const message = result.error.issues[0]?.message ?? "Invalid input";
+    return errorResponse(400, "BAD_REQUEST", message);
+  }
+
+  const updates = result.data;
+  if (Object.keys(updates).length === 0) {
+    return errorResponse(400, "BAD_REQUEST", "No update fields provided");
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .update(updates)
+      .eq("id", user.id)
+      .select("full_name, city, daily_calorie_goal")
+      .single();
+
+    if (error) {
+      return handleError(error);
+    }
+
+    return NextResponse.json({
+      profile: {
+        full_name: data.full_name,
+        city: data.city,
+        daily_calorie_goal: data.daily_calorie_goal,
+      },
+      email: user.email ?? "",
+    });
+  } catch (e) {
+    return handleError(e);
+  }
 }
 
+// DELETE /api/v1/profile - Member endpoint (FR-04)
+// Deletes user from auth.users via service-role admin client; all member tables cascade.
 export async function DELETE() {
-  return errorResponse(501, "NOT_IMPLEMENTED", "DELETE /api/v1/profile is not implemented yet.");
+  const auth = await requireUser();
+  if (!auth) {
+    return errorResponse(401, "UNAUTHORIZED", "You must be signed in to delete your account");
+  }
+  const { user } = auth;
+
+  try {
+    const adminClient = createAdminClient();
+    const { error } = await adminClient.auth.admin.deleteUser(user.id);
+    if (error) {
+      return handleError(error);
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return handleError(e);
+  }
 }
