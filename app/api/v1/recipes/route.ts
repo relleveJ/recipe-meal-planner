@@ -2,39 +2,101 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, handleError } from "@/lib/api";
 import { cached } from "@/lib/cache";
 import { filterBy, searchByName } from "@/lib/services/themealdb";
+import { requireUser } from "@/lib/auth";
+import { getRecipe } from "@/lib/recipes";
+import { matchesDiet } from "@/lib/diet";
+import type { Recipe, RecipeSummary } from "@/lib/services/themealdb";
 
 const DAY = 24 * 60 * 60;
 
-// GET /api/v1/recipes?q=&category=&area=&ingredient=   (public, FR-05)
+// GET /api/v1/recipes?q=&category=&area=&ingredient=&diet= (FR-07, FR-11)
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const q = p.get("q")?.trim();
   const category = p.get("category")?.trim();
   const area = p.get("area")?.trim();
   const ingredient = p.get("ingredient")?.trim();
+  const dietParam = p.get("diet")?.trim();
 
   try {
+    // 1. Resolve dietary preference if requested (FR-11)
+    let userDiet: string | null = null;
+    if (dietParam === "profile") {
+      const auth = await requireUser();
+      if (!auth) {
+        return errorResponse(401, "UNAUTHORIZED", "You must be signed in to filter recipes by your profile diet");
+      }
+      if (!auth.is_active || (auth as unknown) instanceof Response) {
+        return errorResponse(403, "FORBIDDEN", "Your account is deactivated.");
+      }
+      const { user, supabase } = auth;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("dietary_preference")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      userDiet = profile?.dietary_preference ?? "none";
+    }
+
+    // 2. Fetch raw results from TheMealDB
     if (q) {
-      const data = await cached(`recipes:q:${q.toLowerCase()}`, DAY, () => searchByName(q));
-      return NextResponse.json({ recipes: data });
+      const rawRecipes = await cached(`recipes:q:${q.toLowerCase()}`, DAY, () => searchByName(q));
+      const all: Recipe[] = rawRecipes ?? [];
+
+      if (userDiet && userDiet !== "none") {
+        const filtered = all.filter((r) => matchesDiet(r, userDiet));
+        return NextResponse.json({
+          recipes: filtered,
+          checked: all.length,
+          diet: userDiet,
+        });
+      }
+
+      return NextResponse.json({ recipes: all });
     }
+
+    let summaries: RecipeSummary[] | null = null;
     if (category) {
-      const data = await cached(`recipes:c:${category.toLowerCase()}`, DAY, () =>
-        filterBy("c", category),
-      );
-      return NextResponse.json({ recipes: data });
+      summaries = await cached(`recipes:c:${category.toLowerCase()}`, DAY, () => filterBy("c", category));
+    } else if (area) {
+      summaries = await cached(`recipes:a:${area.toLowerCase()}`, DAY, () => filterBy("a", area));
+    } else if (ingredient) {
+      summaries = await cached(`recipes:i:${ingredient.toLowerCase()}`, DAY, () => filterBy("i", ingredient));
     }
-    if (area) {
-      const data = await cached(`recipes:a:${area.toLowerCase()}`, DAY, () => filterBy("a", area));
-      return NextResponse.json({ recipes: data });
+
+    if (!summaries) {
+      return errorResponse(400, "BAD_REQUEST", "Provide q, category, area or ingredient");
     }
-    if (ingredient) {
-      const data = await cached(`recipes:i:${ingredient.toLowerCase()}`, DAY, () =>
-        filterBy("i", ingredient),
-      );
-      return NextResponse.json({ recipes: data });
+
+    // If diet filter is active on summary results, load at most first 20 recipes in batches of 5
+    if (userDiet && userDiet !== "none") {
+      const slice = summaries.slice(0, 20);
+      const filtered: RecipeSummary[] = [];
+
+      for (let i = 0; i < slice.length; i += 5) {
+        const chunk = slice.slice(i, i + 5);
+        const detailedChunk = await Promise.all(chunk.map((item) => getRecipe(item.id)));
+        for (const full of detailedChunk) {
+          if (full && matchesDiet(full, userDiet)) {
+            filtered.push({
+              id: full.id,
+              title: full.title,
+              image: full.image,
+            });
+          }
+        }
+      }
+
+      return NextResponse.json({
+        recipes: filtered,
+        checked: slice.length,
+        total: summaries.length,
+        diet: userDiet,
+      });
     }
-    return errorResponse(400, "BAD_REQUEST", "Provide q, category, area or ingredient");
+
+    return NextResponse.json({ recipes: summaries });
   } catch (e) {
     return handleError(e);
   }

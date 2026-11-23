@@ -25,9 +25,11 @@ import {
   ArrowLeft,
   Info,
   Edit2,
+  ShieldAlert,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { findAllergens } from "@/lib/diet";
 import type { Recipe } from "@/lib/services/themealdb";
 import type { RecipeNutrition } from "@/lib/nutrition";
 import type { DrinkSummary } from "@/lib/services/thecocktaildb";
@@ -42,6 +44,7 @@ function RecipeDetailContent({ params }: PageProps) {
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [nutrition, setNutrition] = useState<RecipeNutrition | null>(null);
   const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
+  const [userAllergens, setUserAllergens] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,15 +53,26 @@ function RecipeDetailContent({ params }: PageProps) {
       setLoading(true);
       setError(null);
       try {
-        // Fetch recipe and nutrition
-        const res = await fetch(`/api/v1/recipes/${encodeURIComponent(id)}`);
-        if (!res.ok) {
-          const err = await res.json();
+        // Fetch recipe, nutrition, and user profile allergens in parallel
+        const [recipeRes, profileRes] = await Promise.all([
+          fetch(`/api/v1/recipes/${encodeURIComponent(id)}`),
+          fetch("/api/v1/profile").catch(() => null),
+        ]);
+
+        if (!recipeRes.ok) {
+          const err = await recipeRes.json();
           throw new Error(err.error?.message || "Failed to load recipe");
         }
-        const data = await res.json();
+        const data = await recipeRes.json();
         setRecipe(data.recipe);
         setNutrition(data.nutrition);
+
+        if (profileRes && profileRes.ok) {
+          const profData = await profileRes.json();
+          if (Array.isArray(profData.profile?.allergens)) {
+            setUserAllergens(profData.profile.allergens);
+          }
+        }
 
         // Fetch drink suggestions (FR-14)
         try {
@@ -160,6 +174,25 @@ function RecipeDetailContent({ params }: PageProps) {
               </div>
             </div>
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{recipe.title}</h1>
+
+            {/* Allergen Warning Alert (FR-11) */}
+            {userAllergens.length > 0 && (
+              (() => {
+                const matches = findAllergens(recipe, userAllergens);
+                if (matches.length === 0) return null;
+                return (
+                  <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 flex items-start gap-2.5 text-xs">
+                    <ShieldAlert className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <div>
+                      <span className="font-semibold">Allergen Warning: </span>
+                      <span>
+                        Contains: {matches.map((m) => `${m.allergen} (${m.ingredient})`).join(", ")}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()
+            )}
           </div>
 
           {/* Source Link & Credit or Own Recipe Actions (FR-08, FR-10) */}

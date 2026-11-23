@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -21,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight } from "lucide-react";
+import { Search, Loader2, UtensilsCrossed, AlertCircle, ArrowRight, Salad } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 
 type RecipeItem = {
@@ -47,6 +48,28 @@ export default function RecipesPage() {
   const [recipes, setRecipes] = useState<RecipeItem[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [userDiet, setUserDiet] = useState<string | null>(null);
+  const [matchDiet, setMatchDiet] = useState(false);
+  const [filterInfo, setFilterInfo] = useState<string | null>(null);
+
+  // Check if member has dietary preference configured (FR-11)
+  useEffect(() => {
+    async function checkProfileDiet() {
+      try {
+        const res = await fetch("/api/v1/profile");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.profile?.dietary_preference && data.profile.dietary_preference !== "none") {
+            setUserDiet(data.profile.dietary_preference);
+            setMatchDiet(true);
+          }
+        }
+      } catch {
+        // Guest user or network failure
+      }
+    }
+    checkProfileDiet();
+  }, []);
 
   const currentOption = SEARCH_OPTIONS.find((o) => o.value === searchType) ?? SEARCH_OPTIONS[0];
 
@@ -57,9 +80,11 @@ export default function RecipesPage() {
 
     setLoading(true);
     setError(null);
+    setFilterInfo(null);
 
     try {
-      const res = await fetch(`/api/v1/recipes?${searchType}=${encodeURIComponent(trimmed)}`);
+      const dietQuery = matchDiet ? "&diet=profile" : "";
+      const res = await fetch(`/api/v1/recipes?${searchType}=${encodeURIComponent(trimmed)}${dietQuery}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -67,6 +92,9 @@ export default function RecipesPage() {
       }
 
       setRecipes(data.recipes ?? []);
+      if (data.diet && data.checked !== undefined) {
+        setFilterInfo(`Filtered for ${data.diet} diet (${data.checked} recipes verified)`);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Recipes are temporarily unavailable";
       setError(msg);
@@ -136,6 +164,31 @@ export default function RecipesPage() {
               )}
             </Button>
           </form>
+
+          {/* Diet filter toggle (FR-11) */}
+          {userDiet && (
+            <div className="mt-3 pt-3 border-t flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={matchDiet}
+                  onCheckedChange={(checked) => setMatchDiet(Boolean(checked))}
+                />
+                <span className="font-medium text-foreground flex items-center gap-1">
+                  <Salad className="size-3.5 text-green-600" />
+                  Match my diet ({userDiet})
+                </span>
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                Based on ingredient names. Always check the label.
+              </p>
+            </div>
+          )}
+
+          {filterInfo && (
+            <div className="mt-2 text-xs text-muted-foreground bg-muted/40 p-2 rounded">
+              {filterInfo}
+            </div>
+          )}
         </CardContent>
       </Card>
 
