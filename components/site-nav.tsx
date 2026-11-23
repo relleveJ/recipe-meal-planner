@@ -29,14 +29,15 @@ export function SiteNav() {
   useEffect(() => {
     const supabase = createClient();
 
-    async function loadUserRole(userId: string) {
+    async function loadUserRole() {
       try {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", userId)
-          .maybeSingle();
-        setRole(profile?.role ?? null);
+        const res = await fetch("/api/v1/profile");
+        if (res.ok) {
+          const body = await res.json();
+          setRole(body?.profile?.role ?? "member");
+        } else {
+          setRole(null);
+        }
       } catch {
         setRole(null);
       }
@@ -45,7 +46,7 @@ export function SiteNav() {
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
       if (data.user) {
-        loadUserRole(data.user.id);
+        loadUserRole();
       } else {
         setRole(null);
       }
@@ -55,7 +56,7 @@ export function SiteNav() {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        loadUserRole(session.user.id);
+        loadUserRole();
       } else {
         setRole(null);
       }
