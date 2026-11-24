@@ -160,16 +160,18 @@ export function CalendarMonthDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger>
-        {trigger ?? (
-          <Button variant="outline" size="sm" className="gap-2 font-medium">
-            <CalendarIcon className="size-4 text-primary" />
-            <span>
-              {MONTH_NAMES[initialDate.getUTCMonth()]} {initialDate.getUTCFullYear()}
-            </span>
-          </Button>
-        )}
-      </DialogTrigger>
+      <DialogTrigger
+        render={
+          (trigger as React.ReactElement) || (
+            <Button variant="outline" size="sm" className="gap-2 font-medium">
+              <CalendarIcon className="size-4 text-primary" />
+              <span>
+                {MONTH_NAMES[initialDate.getUTCMonth()]} {initialDate.getUTCFullYear()}
+              </span>
+            </Button>
+          )
+        }
+      />
       <DialogContent className="max-w-md p-5 sm:p-6">
         <DialogHeader className="pb-3 border-b space-y-1">
           <div className="flex items-center justify-between">
