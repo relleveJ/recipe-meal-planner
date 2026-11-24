@@ -30,6 +30,7 @@ import {
   ChefHat,
   Target,
   TrendingUp,
+  AlertTriangle,
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
@@ -90,6 +91,12 @@ function DashboardContent() {
   const [favoritesCount, setFavoritesCount] = useState<number>(0);
   const [myRecipesCount, setMyRecipesCount] = useState<number>(0);
 
+  // Incomplete Nutrition Tracking (USDA warnings)
+  const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
+  const [incompleteDetails, setIncompleteDetails] = useState<Array<{ recipeTitle: string; missing: string[] }>>([]);
+  const [isTodayIncomplete, setIsTodayIncomplete] = useState<boolean>(false);
+  const [todayMissing, setTodayMissing] = useState<string[]>([]);
+
   const [weatherInfo, setWeatherInfo] = useState<{
     city: string;
     temperatureC: number;
@@ -135,6 +142,9 @@ function DashboardContent() {
         if (nutRes && nutRes.ok) {
           const nutData = await nutRes.json();
           setGoal(nutData.goal ?? null);
+          setIncompleteRecipes(nutData.incomplete ?? []);
+          setIncompleteDetails(nutData.incompleteDetails ?? []);
+
           const todayNut = nutData.days?.find((d: { date: string }) => d.date === todayStr);
           if (todayNut) {
             setNutrition({
@@ -144,8 +154,11 @@ function DashboardContent() {
               fat: todayNut.fat,
               status: todayNut.status,
             });
+            setIsTodayIncomplete(Boolean(todayNut.isIncomplete));
+            setTodayMissing(todayNut.missingIngredients ?? []);
           }
         }
+
 
         if (pantryRes && pantryRes.ok) {
           const pData = await pantryRes.json();
@@ -294,6 +307,40 @@ function DashboardContent() {
               </div>
             </div>
 
+            {/* Incomplete / Partial Nutrition Warning Banner */}
+            {(incompleteRecipes.length > 0 || isTodayIncomplete) && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                <div className="space-y-1 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">
+                      Notice: Partial Nutrition Data Detected
+                    </span>
+                    <Link href="/planner" className="text-primary hover:underline font-medium text-[11px]">
+                      View Planner Details &rarr;
+                    </Link>
+                  </div>
+                  <p className="leading-relaxed">
+                    {isTodayIncomplete
+                      ? `Today's meal schedule contains uncalculated or unmatched ingredients (${todayMissing.slice(0, 4).join(", ")}). Calorie intake and macro totals are partial estimates and may be lower than actual consumption.`
+                      : `Some planned meals this week have uncalculated ingredients (${incompleteRecipes.slice(0, 3).join(", ")}${incompleteRecipes.length > 3 ? "..." : ""}). Weekly aggregates are partial estimates.`}
+                  </p>
+                  {incompleteDetails.length > 0 && (
+                    <div className="pt-1 flex flex-wrap gap-1.5">
+                      {incompleteDetails.slice(0, 3).map((item, idx) => (
+                        <span
+                          key={idx}
+                          className="bg-background/80 border border-amber-500/30 px-2 py-0.5 rounded text-[11px] font-medium text-foreground"
+                        >
+                          <strong>{item.recipeTitle}</strong>: missing {item.missing.slice(0, 3).join(", ")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {/* ANALYTIC 1: Weekly Meals Planned Completion */}
               <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
@@ -329,11 +376,16 @@ function DashboardContent() {
                     <span className="text-xs font-semibold text-muted-foreground uppercase">2. Calorie Intake</span>
                     <Flame className="size-4 text-orange-500" />
                   </div>
-                  <CardTitle className="text-2xl font-bold mt-1">
-                    {currentCals}{" "}
+                  <CardTitle className="text-2xl font-bold mt-1 flex items-baseline gap-1">
+                    <span>{currentCals}</span>
                     <span className="text-xs font-normal text-muted-foreground">
                       {goal ? `/ ${goal} kcal` : "kcal"}
                     </span>
+                    {isTodayIncomplete && (
+                      <span title={`Partial estimate: uncalculated ingredients (${todayMissing.join(", ")})`}>
+                        <AlertTriangle className="size-3.5 text-amber-500 ml-1" />
+                      </span>
+                    )}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-1 space-y-2">
@@ -345,11 +397,15 @@ function DashboardContent() {
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {goal ? `Target: ${goal} kcal daily` : "Set target in profile"}
-                  </p>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span className="truncate">{goal ? `Target: ${goal} kcal` : "Set target in profile"}</span>
+                    {isTodayIncomplete && (
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Partial</span>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
+
 
               {/* ANALYTIC 3: Macronutrient Balance Distribution */}
               <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
@@ -504,9 +560,17 @@ function DashboardContent() {
                                   >
                                     {meal.recipe_title}
                                   </Link>
-                                  <span className="text-[10px] text-muted-foreground shrink-0 font-mono ml-1">
-                                    {meal.servings}x
-                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                                    {isTodayIncomplete && todayMissing.length > 0 && (
+                                      <span title={`Partial estimate: uncalculated ingredients (${todayMissing.slice(0, 3).join(", ")})`}>
+                                        <AlertTriangle className="size-3 text-amber-500" />
+                                      </span>
+                                    )}
+                                    <span className="text-[10px] text-muted-foreground font-mono">
+                                      {meal.servings}x
+                                    </span>
+                                  </div>
+
                                 </div>
                               ))}
                             </div>

@@ -26,6 +26,7 @@ import {
   Info,
   Edit2,
   ShieldAlert,
+  AlertTriangle,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
@@ -287,15 +288,23 @@ function RecipeDetailContent({ params }: PageProps) {
                 </div>
               </div>
 
-              {/* Excluded Ingredients List */}
+              {/* Excluded Ingredients Warning (FR-06) */}
               {nutrition.missing && nutrition.missing.length > 0 && (
-                <div className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground space-y-1">
-                  <p className="font-medium text-foreground">
-                    Excluded from nutrition calculation (unmatched or non-gram measure):
-                  </p>
-                  <p>{nutrition.missing.join(", ")}</p>
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                  <div className="space-y-1">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">
+                      Partial Nutrition Estimate ({nutrition.missing.length} ingredient{nutrition.missing.length === 1 ? "" : "s"} uncalculated)
+                    </span>
+                    <p className="leading-relaxed">
+                      The following ingredients could not be converted or matched in USDA FoodData Central:{" "}
+                      <strong className="text-foreground">{nutrition.missing.join(", ")}</strong>.
+                      Total calories and macros shown above are partial estimates and may be lower than actual values.
+                    </p>
+                  </div>
                 </div>
               )}
+
 
               {/* Mandatory Medical Disclaimer (FR-06) */}
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

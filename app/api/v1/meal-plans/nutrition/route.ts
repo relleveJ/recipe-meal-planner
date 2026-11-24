@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 
     // 4. Cache and fetch nutrition for unique recipes
     const uniqueRecipeIds = Array.from(new Set(planItems.map((i: PlanItemRow) => i.recipe_id)));
-    const nutritionMap = new Map<string, Nutrition | null>();
+    const nutritionMap = new Map<string, import("@/lib/nutrition").RecipeNutrition | null>();
 
     await Promise.all(
       uniqueRecipeIds.map(async (rid) => {
@@ -102,11 +102,7 @@ export async function GET(req: NextRequest) {
             return;
           }
           const nut = await getRecipeNutrition(recipe);
-          if (!nut) {
-            nutritionMap.set(rid, null);
-            return;
-          }
-          nutritionMap.set(rid, nut.perServing);
+          nutritionMap.set(rid, nut);
         } catch {
           nutritionMap.set(rid, null);
         }
@@ -117,23 +113,28 @@ export async function GET(req: NextRequest) {
     type MealNutDetail = {
       itemId: string;
       slot: string;
+      recipeId: string;
       recipeTitle: string;
       servings: number;
       calories: number;
       protein: number;
       carbs: number;
       fat: number;
+      isIncomplete: boolean;
+      missingIngredients: string[];
     };
 
     const dayTotals: Record<string, Nutrition> = {};
     const dayMeals: Record<string, MealNutDetail[]> = {};
+    const incompleteDetailsMap = new Map<string, string[]>();
+
     for (const d of dates) {
       dayTotals[d] = { calories: 0, protein: 0, carbs: 0, fat: 0 };
       dayMeals[d] = [];
     }
 
     for (const item of planItems) {
-      const perServing = nutritionMap.get(item.recipe_id);
+      const nut = nutritionMap.get(item.recipe_id);
       const servings = Number(item.servings) || 1;
       const targetDate = item.plan_date;
 
@@ -142,21 +143,34 @@ export async function GET(req: NextRequest) {
         dayMeals[targetDate] = [];
       }
 
-      if (!perServing) {
+      // Check if nutrition data is incomplete or has missing ingredients
+      const isMissingOrIncomplete =
+        !nut || nut.isIncomplete || (nut.missing && nut.missing.length > 0) || nut.totals.calories === 0;
+
+      if (isMissingOrIncomplete) {
         incompleteSet.add(item.recipe_title);
+        const missingList = nut?.missing && nut.missing.length > 0 ? nut.missing : ["Unmatched ingredients"];
+        incompleteDetailsMap.set(item.recipe_title, missingList);
+      }
+
+      if (!nut) {
         dayMeals[targetDate].push({
           itemId: item.id,
           slot: item.slot,
+          recipeId: item.recipe_id,
           recipeTitle: item.recipe_title,
           servings,
           calories: 0,
           protein: 0,
           carbs: 0,
           fat: 0,
+          isIncomplete: true,
+          missingIngredients: ["Nutrition data unavailable"],
         });
         continue;
       }
 
+      const perServing = nut.perServing;
       const itemCalories = Math.round(perServing.calories * servings);
       const itemProtein = Math.round(perServing.protein * servings * 10) / 10;
       const itemCarbs = Math.round(perServing.carbs * servings * 10) / 10;
@@ -165,12 +179,15 @@ export async function GET(req: NextRequest) {
       dayMeals[targetDate].push({
         itemId: item.id,
         slot: item.slot,
+        recipeId: item.recipe_id,
         recipeTitle: item.recipe_title,
         servings,
         calories: itemCalories,
         protein: itemProtein,
         carbs: itemCarbs,
         fat: itemFat,
+        isIncomplete: isMissingOrIncomplete,
+        missingIngredients: nut.missing ?? [],
       });
 
       dayTotals[targetDate].calories += perServing.calories * servings;
@@ -197,6 +214,10 @@ export async function GET(req: NextRequest) {
       weekCarbs += carbs;
       weekFat += fat;
 
+      const dayMealsList = dayMeals[date] ?? [];
+      const dayIsIncomplete = dayMealsList.some((m) => m.isIncomplete);
+      const dayMissing = Array.from(new Set(dayMealsList.flatMap((m) => m.missingIngredients)));
+
       return {
         date,
         calories,
@@ -204,16 +225,25 @@ export async function GET(req: NextRequest) {
         carbs,
         fat,
         status: getCalorieStatus(calories, goal),
-        meals: dayMeals[date] ?? [],
+        isIncomplete: dayIsIncomplete,
+        missingIngredients: dayMissing,
+        meals: dayMealsList,
       };
     });
 
+    const weekIsIncomplete = days.some((d) => d.isIncomplete);
     const weekTotals = {
       calories: Math.round(weekCalories),
       protein: Math.round(weekProtein * 10) / 10,
       carbs: Math.round(weekCarbs * 10) / 10,
       fat: Math.round(weekFat * 10) / 10,
+      isIncomplete: weekIsIncomplete,
     };
+
+    const incompleteDetails = Array.from(incompleteDetailsMap.entries()).map(([recipeTitle, missing]) => ({
+      recipeTitle,
+      missing,
+    }));
 
     return NextResponse.json({
       weekStart,
@@ -221,7 +251,9 @@ export async function GET(req: NextRequest) {
       week: weekTotals,
       goal,
       incomplete: Array.from(incompleteSet),
+      incompleteDetails,
     });
+
   } catch (e) {
     return handleError(e);
   }

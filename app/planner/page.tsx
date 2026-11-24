@@ -69,12 +69,15 @@ type MealItem = {
 type MealNutrition = {
   itemId: string;
   slot: string;
+  recipeId?: string;
   recipeTitle: string;
   servings: number;
   calories: number;
   protein: number;
   carbs: number;
   fat: number;
+  isIncomplete?: boolean;
+  missingIngredients?: string[];
 };
 
 type DayNutrition = {
@@ -84,6 +87,8 @@ type DayNutrition = {
   carbs: number;
   fat: number;
   status: DayCalorieStatus;
+  isIncomplete?: boolean;
+  missingIngredients?: string[];
   meals?: MealNutrition[];
 };
 
@@ -92,7 +97,9 @@ type WeekNutrition = {
   protein: number;
   carbs: number;
   fat: number;
+  isIncomplete?: boolean;
 };
+
 
 const SLOTS = [
   { value: "breakfast", label: "Breakfast", icon: Sunrise, color: "text-amber-500", bg: "bg-amber-500/10" },
@@ -125,6 +132,7 @@ function PlannerContent() {
   });
   const [calorieGoal, setCalorieGoal] = useState<number | null>(null);
   const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
+  const [incompleteDetails, setIncompleteDetails] = useState<Array<{ recipeTitle: string; missing: string[] }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [expandedNutItems, setExpandedNutItems] = useState<Set<string>>(new Set());
@@ -191,6 +199,7 @@ function PlannerContent() {
           setWeekNutrition(nutData.week ?? { calories: 0, protein: 0, carbs: 0, fat: 0 });
           setCalorieGoal(nutData.goal ?? null);
           setIncompleteRecipes(nutData.incomplete ?? []);
+          setIncompleteDetails(nutData.incompleteDetails ?? []);
         }
       } catch {
         if (active) toast.error("Failed to load meal planner");
@@ -437,17 +446,32 @@ function PlannerContent() {
 
       {/* Incomplete nutrition notice if any */}
       {incompleteRecipes.length > 0 && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-          <AlertTriangle className="size-4 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold">Nutrition estimates incomplete: </span>
-            <span>
-              The following planned meals have unmatched or missing USDA nutrition data:{" "}
-              {incompleteRecipes.join(", ")}.
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+          <div className="space-y-1.5 flex-1">
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              Partial Nutrition Data ({incompleteRecipes.length} planned meal{incompleteRecipes.length === 1 ? "" : "s"} with uncalculated ingredients)
             </span>
+            <p className="leading-relaxed">
+              Some ingredients could not be matched in USDA FoodData Central or had non-gram measures. Caloric and macronutrient values shown below are partial estimates and may be lower than actual consumption:
+            </p>
+            {incompleteDetails.length > 0 && (
+              <div className="pt-1 flex flex-wrap gap-1.5">
+                {incompleteDetails.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="bg-background/80 border border-amber-500/30 px-2 py-0.5 rounded text-[11px] font-medium text-foreground"
+                  >
+                    <strong>{item.recipeTitle}</strong>: missing {item.missing.slice(0, 3).join(", ")}
+                    {item.missing.length > 3 ? "..." : ""}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
+
 
       {/* Weekly Totals Row Card (FR-09) */}
       <Card className="bg-muted/30">
@@ -543,11 +567,17 @@ function PlannerContent() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-[11px] font-semibold text-foreground/85 bg-background/90 px-1.5 py-0.5 rounded border border-border/50 shadow-2xs">
-                        {dayNutrition.calories} kcal
+                      <span className="text-[11px] font-semibold text-foreground/85 bg-background/90 px-1.5 py-0.5 rounded border border-border/50 shadow-2xs flex items-center gap-1">
+                        <span>{dayNutrition.calories} kcal</span>
+                        {dayNutrition.isIncomplete && (
+                          <span title={`Partial estimate: some ingredients uncalculated (${dayNutrition.missingIngredients?.join(", ") || "missing data"})`}>
+                            <AlertTriangle className="size-3 text-amber-500" />
+                          </span>
+                        )}
                       </span>
                       {renderStatusBadge(dayNutrition.status)}
                     </div>
+
                   </div>
 
                   {/* Micro Calorie Progress Bar if goal is set */}
@@ -673,8 +703,16 @@ function PlannerContent() {
                                       <div className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono">
                                         <span>{item.servings}x</span>
                                         {mealNut && mealNut.calories > 0 && (
-                                          <span>• {mealNut.calories} kcal</span>
+                                          <span className="flex items-center gap-1">
+                                            <span>• {mealNut.calories} kcal</span>
+                                            {mealNut.isIncomplete && (
+                                              <span title={`Partial estimate (missing: ${mealNut.missingIngredients?.join(", ") || "ingredients"})`}>
+                                                <AlertTriangle className="size-2.5 text-amber-500" />
+                                              </span>
+                                            )}
+                                          </span>
                                         )}
+
                                       </div>
                                     </div>
                                     {item.description && (

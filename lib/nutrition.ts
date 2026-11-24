@@ -11,7 +11,21 @@ export type RecipeNutrition = {
   totals: Nutrition;
   missing: string[];
   servings: number;
+  isIncomplete: boolean;
 };
+
+/**
+ * Detects serving count from recipe instructions if available (e.g. "Serves 4", "Makes 6 servings", "Yield: 2").
+ */
+export function detectServingsFromInstructions(instructions?: string | null): number | null {
+  if (!instructions) return null;
+  const match = instructions.match(/\b(?:serves|servings|yields?|makes)\s*(?:about|approx\.?)?\s*(\d{1,2})\b/i);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    if (num >= 1 && num <= 24) return num;
+  }
+  return null;
+}
 
 /**
  * Calculates recipe nutrition using USDA FoodData Central.
@@ -22,7 +36,11 @@ export type RecipeNutrition = {
 export async function getRecipeNutrition(
   recipe: Recipe & { servings?: number }
 ): Promise<RecipeNutrition | null> {
-  const servingsCount = Number(recipe.servings) || DEFAULT_SERVINGS;
+  // Determine realistic serving count
+  let servingsCount = Number(recipe.servings) || 0;
+  if (!servingsCount || servingsCount <= 0) {
+    servingsCount = detectServingsFromInstructions(recipe.instructions) ?? DEFAULT_SERVINGS;
+  }
 
   async function compute(): Promise<RecipeNutrition | null> {
     if (!process.env.USDA_API_KEY) {
@@ -45,7 +63,7 @@ export async function getRecipeNutrition(
 
       for (const [name, measure] of uniqueIngredientsMap.entries()) {
         const parsed = parseMeasure(measure);
-        const grams = parsed ? toGrams(parsed) : null;
+        const grams = parsed ? toGrams(parsed, name) : null;
 
         if (!grams || grams <= 0) {
           missing.push(name);
@@ -54,7 +72,7 @@ export async function getRecipeNutrition(
 
         try {
           const usdaFood = await cached(
-            `usda:${name}`,
+            `usda:v2:${name}`,
             24 * 60 * 60,
             () => lookupIngredient(name)
           );
@@ -87,11 +105,15 @@ export async function getRecipeNutrition(
         fat: Math.round((totalsRaw.fat / servingsCount) * 10) / 10,
       };
 
+      // Incomplete flag: true if any ingredients are missing or totals calculate to 0
+      const isIncomplete = missing.length > 0 || totals.calories === 0;
+
       return {
         perServing,
         totals,
         missing,
         servings: servingsCount,
+        isIncomplete,
       };
     } catch {
       return null;
@@ -103,6 +125,6 @@ export async function getRecipeNutrition(
     return compute();
   }
 
-  const recipeCacheKey = `nutrition:recipe:${recipe.id}`;
+  const recipeCacheKey = `nutrition:recipe:v2:${recipe.id}`;
   return cached<RecipeNutrition | null>(recipeCacheKey, 24 * 60 * 60, compute);
 }
