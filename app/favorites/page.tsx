@@ -12,8 +12,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Heart, Trash2, Loader2, ArrowRight, UtensilsCrossed, CalendarPlus } from "lucide-react";
+import { Heart, Trash2, Loader2, ArrowRight, UtensilsCrossed, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
+import { mondayOf } from "@/lib/dates";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 
 type FavoriteItem = {
@@ -26,16 +27,29 @@ type FavoriteItem = {
 
 export default function FavoritesPage() {
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [completedRecipeIds, setCompletedRecipeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
   useEffect(() => {
-    async function fetchFavorites() {
+    async function fetchFavoritesAndPlan() {
       try {
-        const res = await fetch("/api/v1/favorites");
-        if (!res.ok) throw new Error("Failed to load favorites");
-        const data = await res.json();
-        setFavorites(data.favorites ?? []);
+        const todayStr = new Date().toISOString().split("T")[0];
+        const monday = mondayOf(todayStr);
+
+        const [favRes, groceryRes] = await Promise.all([
+          fetch("/api/v1/favorites"),
+          fetch(`/api/v1/grocery-list?week=${monday}`).catch(() => null),
+        ]);
+
+        if (!favRes.ok) throw new Error("Failed to load favorites");
+        const favData = await favRes.json();
+        setFavorites(favData.favorites ?? []);
+
+        if (groceryRes && groceryRes.ok) {
+          const gData = await groceryRes.json();
+          setCompletedRecipeIds(gData.completedRecipeIds ?? []);
+        }
       } catch {
         toast.error("Could not load favorites");
       } finally {
@@ -43,7 +57,7 @@ export default function FavoritesPage() {
       }
     }
 
-    fetchFavorites();
+    fetchFavoritesAndPlan();
   }, []);
 
   async function handleRemove(recipeId: string, title: string) {
@@ -118,24 +132,37 @@ export default function FavoritesPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {favorites.map((item) => (
-            <Card key={item.id} className="flex flex-col overflow-hidden transition-shadow hover:shadow-md">
-              {item.image ? (
+          {favorites.map((item) => {
+            const isCompletedInPlan = completedRecipeIds.includes(item.recipe_id);
+
+            return (
+              <Card key={item.id} className={`flex flex-col overflow-hidden transition-all hover:shadow-md ${isCompletedInPlan ? "border-emerald-500/40 ring-1 ring-emerald-500/20" : ""}`}>
                 <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                    className="object-cover"
-                    unoptimized
-                  />
+                  {item.image ? (
+                    <Image
+                      src={item.image}
+                      alt={item.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center bg-muted text-muted-foreground">
+                      <UtensilsCrossed className="size-8" />
+                    </div>
+                  )}
+
+                  {/* Completion indicator: only when applicable to recipes in current weekly plan */}
+                  {isCompletedInPlan && (
+                    <div className="absolute top-2.5 right-2.5 z-10">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                        <span>Ready to cook</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
-                  <UtensilsCrossed className="size-8" />
-                </div>
-              )}
               <CardHeader className="flex-1 p-4 pb-2">
                 <CardTitle className="line-clamp-2 text-base font-semibold">
                   {item.title}
@@ -181,7 +208,8 @@ export default function FavoritesPage() {
                 </Button>
               </CardFooter>
             </Card>
-          ))}
+          );
+        })}
         </div>
       )}
     </main>

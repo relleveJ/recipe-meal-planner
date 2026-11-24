@@ -11,7 +11,6 @@ import {
   Sparkles,
   ArrowRight,
   Flame,
-  CheckCircle2,
   Clock,
   Play,
   Pause,
@@ -205,12 +204,6 @@ export default function Home() {
       <section className="relative overflow-hidden bg-gradient-to-b from-primary/5 via-background to-background py-16 sm:py-24 border-b">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col items-center text-center space-y-6 max-w-3xl mx-auto">
-            {/* Announcement Pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1 text-xs font-semibold text-primary shadow-2xs">
-              <Sparkles className="size-3.5" />
-              <span>All 26 Functional Requirements Live & Fully Active</span>
-            </div>
-
             {/* Main Headline */}
             <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl text-foreground">
               Cook smarter. Eat healthier.{" "}
@@ -221,8 +214,7 @@ export default function Home() {
 
             {/* Subtitle */}
             <p className="text-base sm:text-lg text-muted-foreground max-w-2xl leading-relaxed">
-              Plan 7 days of balanced nutrition in minutes. Discover thousands of chef-tested recipes,
-              track macronutrients against your calorie goals, and automatically generate clean, deduplicated grocery lists.
+              Plan 7 days of balanced meals in minutes. Discover chef-tested recipes, track daily nutrition goals, and auto-generate clean, consolidated grocery lists.
             </p>
 
             {/* Hero Action Buttons */}
@@ -236,35 +228,9 @@ export default function Home() {
               <Link href="/planner">
                 <Button size="lg" variant="outline" className="gap-2 font-semibold h-11 px-6">
                   <Calendar className="size-4 text-primary" />
-                  <span>Open Weekly Planner</span>
+                  <span>Weekly Planner</span>
                 </Button>
               </Link>
-              <Link href="/pantry">
-                <Button size="lg" variant="ghost" className="gap-2 font-medium h-11 px-5">
-                  <Package className="size-4 text-muted-foreground" />
-                  <span>Pantry & Barcodes</span>
-                </Button>
-              </Link>
-            </div>
-
-            {/* Trust Badges */}
-            <div className="pt-6 flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground font-medium border-t border-border/40 w-full">
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-4 text-green-600 dark:text-green-400" />
-                <span>10,000+ TheMealDB Catalog</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-4 text-green-600 dark:text-green-400" />
-                <span>USDA Macro Tracking</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-4 text-green-600 dark:text-green-400" />
-                <span>Smart Grocery Deduplication</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-4 text-green-600 dark:text-green-400" />
-                <span>Sunday 8:00 AM PHT Cron Email</span>
-              </div>
             </div>
           </div>
         </div>
@@ -599,10 +565,7 @@ export default function Home() {
       {/* 5. AVAILABLE FUNCTIONS & CORE MODULES */}
       <section className="py-16 sm:py-24 border-b">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-12">
-          <div className="text-center space-y-3 max-w-2xl mx-auto">
-            <Badge variant="outline" className="text-xs font-semibold text-primary uppercase tracking-wide">
-              All Modules Active
-            </Badge>
+          <div className="text-center space-y-2 max-w-2xl mx-auto">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
               Built for Real Home Kitchens
             </h2>
@@ -615,35 +578,32 @@ export default function Home() {
             {CORE_FEATURES.map((feat) => {
               const Icon = feat.icon;
               return (
-                <Card
-                  key={feat.title}
-                  className="flex flex-col justify-between hover:shadow-md transition-all border-border/80 group"
-                >
-                  <CardHeader className="p-5 pb-3 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors shadow-2xs">
-                        <Icon className="size-5" />
+                <Link key={feat.title} href={feat.href} className="group">
+                  <Card className="flex flex-col justify-between h-full hover:shadow-md transition-all border-border/80 group-hover:border-primary/50">
+                    <CardHeader className="p-5 pb-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors shadow-2xs">
+                          <Icon className="size-5" />
+                        </div>
+                        <Badge variant="secondary" className="text-[11px] font-medium">
+                          {feat.badge}
+                        </Badge>
                       </div>
-                      <Badge variant="secondary" className="text-[11px] font-medium">
-                        {feat.badge}
-                      </Badge>
-                    </div>
-                    <CardTitle className="text-base font-bold text-foreground">
-                      {feat.title}
-                    </CardTitle>
-                    <CardDescription className="text-xs leading-relaxed text-muted-foreground">
-                      {feat.description}
-                    </CardDescription>
-                  </CardHeader>
-                  <div className="p-5 pt-0">
-                    <Link href={feat.href}>
-                      <Button variant="ghost" size="sm" className="w-full justify-between text-xs px-2 group-hover:text-primary">
-                        <span>Open {feat.title.split("&")[0].split(" ")[0]}</span>
+                      <CardTitle className="text-base font-bold text-foreground group-hover:text-primary transition-colors">
+                        {feat.title}
+                      </CardTitle>
+                      <CardDescription className="text-xs leading-relaxed text-muted-foreground">
+                        {feat.description}
+                      </CardDescription>
+                    </CardHeader>
+                    <div className="p-5 pt-0">
+                      <div className="flex items-center text-xs font-medium text-primary gap-1">
+                        <span>Explore</span>
                         <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-                      </Button>
-                    </Link>
-                  </div>
-                </Card>
+                      </div>
+                    </div>
+                  </Card>
+                </Link>
               );
             })}
           </div>
@@ -652,24 +612,18 @@ export default function Home() {
 
       {/* 6. CALL TO ACTION BANNER */}
       <section className="py-16 sm:py-20 bg-gradient-to-r from-primary/10 via-primary/5 to-background">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-6">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
             Ready to plan this week&apos;s culinary journey?
           </h2>
           <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto">
-            Sign in or explore recipes right now. Free, private, and fully customizable to your dietary preferences and health goals.
+            Organize recipes, balance your nutrition goals, and never double-buy ingredients again.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Link href="/recipes">
-              <Button size="lg" className="gap-2 font-semibold shadow-sm px-6">
-                <UtensilsCrossed className="size-4" />
-                <span>Search Recipes</span>
-              </Button>
-            </Link>
+          <div className="pt-2">
             <Link href="/planner">
-              <Button size="lg" variant="outline" className="gap-2 font-semibold px-6">
-                <Calendar className="size-4 text-primary" />
-                <span>View Weekly Planner</span>
+              <Button size="lg" className="gap-2 font-semibold shadow-sm px-7">
+                <Calendar className="size-4" />
+                <span>Get Started with Weekly Planner</span>
               </Button>
             </Link>
           </div>

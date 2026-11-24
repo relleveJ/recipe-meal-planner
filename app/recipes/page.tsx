@@ -44,9 +44,11 @@ import {
   GlassWater,
   Sparkles,
   Info,
+  CheckCircle2,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { mondayOf } from "@/lib/dates";
 
 type RecipeItem = {
   id: string;
@@ -101,6 +103,7 @@ export default function RecipesPage() {
   // Food recipes state
   const [recipes, setRecipes] = useState<RecipeItem[] | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [completedRecipeIds, setCompletedRecipeIds] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -133,10 +136,14 @@ export default function RecipesPage() {
       setLoading(true);
       setError(null);
       try {
-        const [recipeRes, profileRes, favRes] = await Promise.all([
+        const todayStr = new Date().toISOString().split("T")[0];
+        const monday = mondayOf(todayStr);
+
+        const [recipeRes, profileRes, favRes, groceryRes] = await Promise.all([
           fetch("/api/v1/recipes"),
           fetch("/api/v1/profile").catch(() => null),
           fetch("/api/v1/favorites").catch(() => null),
+          fetch(`/api/v1/grocery-list?week=${monday}`).catch(() => null),
         ]);
 
         if (!active) return;
@@ -158,6 +165,11 @@ export default function RecipesPage() {
           const favData = await favRes.json();
           const ids = new Set<string>((favData.favorites ?? []).map((f: { recipe_id: string }) => f.recipe_id));
           setFavoriteIds(ids);
+        }
+
+        if (groceryRes && groceryRes.ok) {
+          const gData = await groceryRes.json();
+          setCompletedRecipeIds(gData.completedRecipeIds ?? []);
         }
       } catch (err: unknown) {
         if (!active) return;
@@ -608,10 +620,15 @@ export default function RecipesPage() {
               ) : (
                 <>
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                    {paginatedRecipes.map((item) => (
+                    {paginatedRecipes.map((item) => {
+                      const isCompletedInPlan = completedRecipeIds.includes(item.id);
+
+                      return (
                       <Card
                         key={item.id}
-                        className="flex flex-col overflow-hidden transition-all hover:shadow-md border-border/80 group"
+                        className={`flex flex-col overflow-hidden transition-all hover:shadow-md border-border/80 group ${
+                          isCompletedInPlan ? "ring-1 ring-emerald-500/40 border-emerald-500/30" : ""
+                        }`}
                       >
                         {item.image ? (
                           <div className="relative aspect-video w-full overflow-hidden bg-muted">
@@ -623,10 +640,27 @@ export default function RecipesPage() {
                               className="object-cover transition-transform group-hover:scale-105 duration-300"
                               unoptimized
                             />
+                            {/* Completion indicator: only when in current weekly plan & all grocery checked */}
+                            {isCompletedInPlan && (
+                              <div className="absolute top-2.5 left-2.5 z-10">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
+                                  <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                                  <span>Ready to cook</span>
+                                </span>
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          <div className="flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
+                          <div className="relative flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
                             <UtensilsCrossed className="size-8" />
+                            {isCompletedInPlan && (
+                              <div className="absolute top-2.5 left-2.5 z-10">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
+                                  <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                                  <span>Ready to cook</span>
+                                </span>
+                              </div>
+                            )}
                           </div>
                         )}
                         <CardHeader className="flex-1 p-4 pb-2">
@@ -678,7 +712,8 @@ export default function RecipesPage() {
                           />
                         </CardFooter>
                       </Card>
-                    ))}
+                    );
+                  })}
                   </div>
 
                   {/* Food Pagination Controls */}

@@ -81,7 +81,14 @@ export async function GET(req: NextRequest) {
       checked: checksMap.get(item.key) ?? false,
     }));
 
-    // 5. Build list of planned recipes with images and ingredients for "Group by Recipe" view
+    // Helper to normalize ingredient names consistently
+    function normalizeIngredient(name: string): string {
+      return name.toLowerCase().trim().replace(/\s+/g, " ");
+    }
+
+    const groceryKeySet = new Set(generatedList.map((g) => g.key));
+
+    // 5. Build list of planned recipes with ingredients and fulfillment status
     const recipeMap = new Map<
       string,
       {
@@ -91,7 +98,16 @@ export async function GET(req: NextRequest) {
         servings: number;
         planDate?: string;
         slot?: string;
-        ingredients: Array<{ name: string; measure: string }>;
+        ingredients: Array<{
+          name: string;
+          measure: string;
+          key: string;
+          inPantry: boolean;
+          checked: boolean;
+        }>;
+        isCompleted: boolean;
+        requiredGroceryCount: number;
+        checkedGroceryCount: number;
       }
     >();
 
@@ -99,6 +115,24 @@ export async function GET(req: NextRequest) {
       if (!recipeMap.has(item.recipe_id)) {
         const fullRecipe = await getRecipe(item.recipe_id, { userId: user.id, db: supabase });
         if (fullRecipe) {
+          const recipeIngredients = fullRecipe.ingredients.map((ing) => {
+            const key = normalizeIngredient(ing.name);
+            const inPantry = !groceryKeySet.has(key);
+            const checked = inPantry ? true : (checksMap.get(key) ?? false);
+            return {
+              name: ing.name,
+              measure: ing.measure,
+              key,
+              inPantry,
+              checked,
+            };
+          });
+
+          const requiredGroceryCount = recipeIngredients.filter((i) => !i.inPantry).length;
+          const checkedGroceryCount = recipeIngredients.filter((i) => !i.inPantry && i.checked).length;
+          const isCompleted =
+            recipeIngredients.length > 0 && recipeIngredients.every((i) => i.checked);
+
           recipeMap.set(item.recipe_id, {
             recipeId: fullRecipe.id,
             title: fullRecipe.title,
@@ -106,19 +140,27 @@ export async function GET(req: NextRequest) {
             servings: item.servings,
             planDate: item.plan_date,
             slot: item.slot,
-            ingredients: fullRecipe.ingredients.map((ing) => ({
-              name: ing.name,
-              measure: ing.measure,
-            })),
+            ingredients: recipeIngredients,
+            isCompleted,
+            requiredGroceryCount,
+            checkedGroceryCount,
           });
         }
       }
     }
 
+    const recipesList = Array.from(recipeMap.values());
+    const completedRecipeIds = recipesList
+      .filter((r) => r.isCompleted)
+      .map((r) => r.recipeId);
+    const plannedRecipeIds = recipesList.map((r) => r.recipeId);
+
     return NextResponse.json({
       weekStart,
       items,
-      recipes: Array.from(recipeMap.values()),
+      recipes: recipesList,
+      completedRecipeIds,
+      plannedRecipeIds,
     });
   } catch (e) {
     return handleError(e);

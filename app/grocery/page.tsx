@@ -40,6 +40,14 @@ type GroceryItem = {
   checked: boolean;
 };
 
+type PlannedRecipeIngredient = {
+  name: string;
+  measure: string;
+  key: string;
+  inPantry: boolean;
+  checked: boolean;
+};
+
 type PlannedRecipe = {
   recipeId: string;
   title: string;
@@ -47,7 +55,10 @@ type PlannedRecipe = {
   servings: number;
   planDate?: string;
   slot?: string;
-  ingredients: Array<{ name: string; measure: string }>;
+  ingredients: PlannedRecipeIngredient[];
+  isCompleted: boolean;
+  requiredGroceryCount: number;
+  checkedGroceryCount: number;
 };
 
 const RECIPES_PER_PAGE = 4;
@@ -117,15 +128,42 @@ function GroceryContent() {
     setCurrentMonday(mondayOf(todayStr));
   }
 
-  // Toggle checkbox (FR-10)
-  async function handleToggleCheck(item: GroceryItem, newChecked: boolean) {
-    // Optimistic UI update
+  // Toggle checkbox with real-time two-way sync across Grouped and Consolidated views (FR-10)
+  async function handleToggleIngredientCheck(itemKey: string, newChecked: boolean) {
+    // 1. Optimistic update in consolidated items
     setItems((prev) =>
-      prev.map((i) => (i.key === item.key ? { ...i, checked: newChecked } : i))
+      prev.map((i) => (i.key === itemKey ? { ...i, checked: newChecked } : i))
+    );
+
+    // 2. Optimistic update in recipe ingredients and completion status
+    setRecipes((prev) =>
+      prev.map((r) => {
+        let hasChanged = false;
+        const updatedIngredients = r.ingredients.map((ing) => {
+          if (ing.key === itemKey && !ing.inPantry) {
+            hasChanged = true;
+            return { ...ing, checked: newChecked };
+          }
+          return ing;
+        });
+
+        if (!hasChanged) return r;
+
+        const checkedGroceryCount = updatedIngredients.filter((i) => !i.inPantry && i.checked).length;
+        const isCompleted =
+          updatedIngredients.length > 0 && updatedIngredients.every((i) => i.checked);
+
+        return {
+          ...r,
+          ingredients: updatedIngredients,
+          checkedGroceryCount,
+          isCompleted,
+        };
+      })
     );
 
     try {
-      const encodedKey = encodeURIComponent(item.key);
+      const encodedKey = encodeURIComponent(itemKey);
       const res = await fetch(`/api/v1/grocery-list/items/${encodedKey}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -139,9 +177,34 @@ function GroceryContent() {
         throw new Error("Failed to update status");
       }
     } catch {
-      // Revert optimistic update
+      // Revert optimistic updates
       setItems((prev) =>
-        prev.map((i) => (i.key === item.key ? { ...i, checked: !newChecked } : i))
+        prev.map((i) => (i.key === itemKey ? { ...i, checked: !newChecked } : i))
+      );
+      setRecipes((prev) =>
+        prev.map((r) => {
+          let hasChanged = false;
+          const updatedIngredients = r.ingredients.map((ing) => {
+            if (ing.key === itemKey && !ing.inPantry) {
+              hasChanged = true;
+              return { ...ing, checked: !newChecked };
+            }
+            return ing;
+          });
+
+          if (!hasChanged) return r;
+
+          const checkedGroceryCount = updatedIngredients.filter((i) => !i.inPantry && i.checked).length;
+          const isCompleted =
+            updatedIngredients.length > 0 && updatedIngredients.every((i) => i.checked);
+
+          return {
+            ...r,
+            ingredients: updatedIngredients,
+            checkedGroceryCount,
+            isCompleted,
+          };
+        })
       );
       toast.error("Failed to save check state");
     }
@@ -334,12 +397,19 @@ function GroceryContent() {
         </div>
       ) : (
         <>
-          {/* ================= VIEW 1: GROUPED BY RECIPE (with Recipe Images) ================= */}
+          {/* ================= VIEW 1: GROUPED BY RECIPE (with Recipe Images & Checklists) ================= */}
           {viewMode === "by-recipe" && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {paginatedRecipes.map((r) => (
-                  <Card key={r.recipeId} className="flex flex-col overflow-hidden border-border/80 shadow-xs">
+                  <Card
+                    key={r.recipeId}
+                    className={`flex flex-col overflow-hidden border transition-all ${
+                      r.isCompleted
+                        ? "border-emerald-500/50 ring-2 ring-emerald-500/20 shadow-sm"
+                        : "border-border/80 shadow-xs"
+                    }`}
+                  >
                     {/* Recipe Image Banner */}
                     <div className="relative aspect-video w-full overflow-hidden bg-muted">
                       {r.image ? (
@@ -356,7 +426,22 @@ function GroceryContent() {
                           <Utensils className="size-8" />
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-3">
+
+                      {/* Top Badges: Completion Indicator */}
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                        {r.isCompleted ? (
+                          <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs gap-1 shadow-md">
+                            <CheckCircle2 className="size-3.5" />
+                            <span>Ready to Cook</span>
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-background/90 text-foreground backdrop-blur-xs text-xs font-medium border shadow-xs">
+                            {r.checkedGroceryCount}/{r.requiredGroceryCount} bought
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-3">
                         <div className="text-white">
                           <p className="font-bold text-sm sm:text-base leading-snug line-clamp-1">{r.title}</p>
                           <div className="flex items-center gap-1.5 text-xs text-white/80 mt-0.5">
@@ -368,10 +453,15 @@ function GroceryContent() {
                       </div>
                     </div>
 
-                    {/* Ingredients needed for this recipe */}
+                    {/* Ingredients Checklist */}
                     <CardHeader className="p-4 pb-2">
                       <CardTitle className="text-sm font-semibold flex items-center justify-between">
-                        <span>Ingredients to Buy</span>
+                        <span className="flex items-center gap-1.5">
+                          <span>Ingredients Checklist</span>
+                          {r.isCompleted && (
+                            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                          )}
+                        </span>
                         <span className="text-xs font-normal text-muted-foreground">
                           {r.ingredients.length} items
                         </span>
@@ -386,8 +476,32 @@ function GroceryContent() {
                           {r.ingredients.map((ing, idx) => {
                             const imgUrl = getIngredientImageUrl(ing.name);
                             return (
-                              <li key={idx} className="flex items-center justify-between py-2 gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
+                              <li
+                                key={idx}
+                                className={`flex items-center justify-between py-2 gap-2 transition-colors ${
+                                  ing.checked ? "text-muted-foreground" : "text-foreground"
+                                }`}
+                              >
+                                <label
+                                  htmlFor={`recipe-${r.recipeId}-${ing.key}-${idx}`}
+                                  className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+                                >
+                                  {ing.inPantry ? (
+                                    <div
+                                      className="size-4 rounded border border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"
+                                      title="In Pantry (already stocked)"
+                                    >
+                                      <CheckCircle2 className="size-3" />
+                                    </div>
+                                  ) : (
+                                    <Checkbox
+                                      id={`recipe-${r.recipeId}-${ing.key}-${idx}`}
+                                      checked={ing.checked}
+                                      onCheckedChange={(c) => handleToggleIngredientCheck(ing.key, c === true)}
+                                      className="shrink-0"
+                                    />
+                                  )}
+
                                   <div className="relative size-6 shrink-0 rounded bg-muted/60 border flex items-center justify-center p-0.5 overflow-hidden">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
@@ -401,8 +515,23 @@ function GroceryContent() {
                                     />
                                     <Package className="size-3 text-muted-foreground/30 absolute -z-10" />
                                   </div>
-                                  <span className="font-medium text-foreground truncate capitalize">{ing.name}</span>
-                                </div>
+
+                                  <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                    <span
+                                      className={`font-medium truncate capitalize ${
+                                        ing.checked ? "line-through text-muted-foreground" : "text-foreground"
+                                      }`}
+                                    >
+                                      {ing.name}
+                                    </span>
+                                    {ing.inPantry && (
+                                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1 rounded font-medium shrink-0">
+                                        In Pantry
+                                      </span>
+                                    )}
+                                  </div>
+                                </label>
+
                                 <span className="text-muted-foreground shrink-0 font-mono text-[11px] bg-muted/70 px-1.5 py-0.5 rounded">
                                   {ing.measure}
                                 </span>
@@ -414,9 +543,28 @@ function GroceryContent() {
                     </CardContent>
 
                     <CardFooter className="border-t p-3 bg-muted/20 flex items-center justify-between">
+                      {r.isCompleted ? (
+                        <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <CheckCircle2 className="size-4" />
+                          <span>All ingredients ready!</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {r.requiredGroceryCount - r.checkedGroceryCount} items remaining to buy
+                        </span>
+                      )}
+
                       <Link href={`/recipes/${r.recipeId}`}>
-                        <Button variant="ghost" size="sm" className="gap-1 text-xs h-7 text-primary">
-                          <span>View Recipe Details</span>
+                        <Button
+                          variant={r.isCompleted ? "default" : "ghost"}
+                          size="sm"
+                          className={`gap-1 text-xs h-7 ${
+                            r.isCompleted
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                              : "text-primary"
+                          }`}
+                        >
+                          <span>{r.isCompleted ? "Cook Now" : "View Recipe Details"}</span>
                           <ArrowRight className="size-3" />
                         </Button>
                       </Link>
@@ -499,7 +647,7 @@ function GroceryContent() {
                           <Checkbox
                             id={`item-${item.key}`}
                             checked={item.checked}
-                            onCheckedChange={(c) => handleToggleCheck(item, c === true)}
+                            onCheckedChange={(c) => handleToggleIngredientCheck(item.key, c === true)}
                             className="print:border-black shrink-0"
                           />
 

@@ -48,6 +48,8 @@ import {
   Moon,
   Coffee,
   GlassWater,
+  Heart,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
@@ -133,6 +135,8 @@ function PlannerContent() {
   const [calorieGoal, setCalorieGoal] = useState<number | null>(null);
   const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
   const [incompleteDetails, setIncompleteDetails] = useState<Array<{ recipeTitle: string; missing: string[] }>>([]);
+  const [completedRecipeIds, setCompletedRecipeIds] = useState<string[]>([]);
+  const [favoriteRecipes, setFavoriteRecipes] = useState<Array<{ id: string; recipe_id: string; title: string; image: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [expandedNutItems, setExpandedNutItems] = useState<Set<string>>(new Set());
@@ -181,25 +185,37 @@ function PlannerContent() {
 
     async function loadData() {
       try {
-        const [planRes, nutRes] = await Promise.all([
+        const [planRes, nutRes, groceryRes, favRes] = await Promise.all([
           fetch(`/api/v1/meal-plans?week=${currentMonday}`),
           fetch(`/api/v1/meal-plans/nutrition?week=${currentMonday}`),
+          fetch(`/api/v1/grocery-list?week=${currentMonday}`),
+          fetch("/api/v1/favorites"),
         ]);
 
         if (!active) return;
 
-        if (planRes.ok) {
+        if (planRes && planRes.ok) {
           const planData = await planRes.json();
           setItems(planData.items ?? []);
         }
 
-        if (nutRes.ok) {
+        if (nutRes && nutRes.ok) {
           const nutData = await nutRes.json();
           setDaysNutrition(nutData.days ?? []);
           setWeekNutrition(nutData.week ?? { calories: 0, protein: 0, carbs: 0, fat: 0 });
           setCalorieGoal(nutData.goal ?? null);
           setIncompleteRecipes(nutData.incomplete ?? []);
           setIncompleteDetails(nutData.incompleteDetails ?? []);
+        }
+
+        if (groceryRes && groceryRes.ok) {
+          const gData = await groceryRes.json();
+          setCompletedRecipeIds(gData.completedRecipeIds ?? []);
+        }
+
+        if (favRes && favRes.ok) {
+          const fData = await favRes.json();
+          setFavoriteRecipes(fData.favorites ?? []);
         }
       } catch {
         if (active) toast.error("Failed to load meal planner");
@@ -514,7 +530,71 @@ function PlannerContent() {
         </CardContent>
       </Card>
 
-      {/* 7-Day Grid (Stacked cards on phones) */}
+      {/* Quick Add from Favorite Recipes */}
+      {favoriteRecipes.length > 0 && (
+        <Card className="border-border/80 shadow-2xs">
+          <CardHeader className="p-3.5 pb-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Heart className="size-4 text-rose-500 fill-rose-500" />
+                <CardTitle className="text-sm font-semibold">Quick Add from Favorite Recipes</CardTitle>
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+                  {favoriteRecipes.length} saved
+                </Badge>
+              </div>
+              <Link href="/favorites" className="text-xs text-primary hover:underline font-medium">
+                View all favorites &rarr;
+              </Link>
+            </div>
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="flex items-center gap-3 overflow-x-auto pb-1 scrollbar-thin">
+              {favoriteRecipes.map((fav) => (
+                <div
+                  key={fav.id}
+                  className="flex items-center gap-2.5 rounded-lg border bg-muted/30 hover:bg-muted/60 p-2 shrink-0 transition-colors w-60 justify-between"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="relative size-9 shrink-0 rounded-md overflow-hidden bg-muted border flex items-center justify-center">
+                      {fav.image ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={fav.image}
+                          alt={fav.title}
+                          className="size-full object-cover"
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <Utensils className="size-4 text-muted-foreground" />
+                      )}
+                    </div>
+                    <span className="text-xs font-medium truncate" title={fav.title}>
+                      {fav.title}
+                    </span>
+                  </div>
+                  <AddToPlanDialog
+                    recipeId={fav.recipe_id}
+                    recipeTitle={fav.title}
+                    defaultDate={weekDatesList[0]}
+                    onSuccess={refreshPlan}
+                    trigger={
+                      <Button variant="outline" size="xs" className="gap-1 text-[11px] h-7 shrink-0 text-primary">
+                        <Plus className="size-3" />
+                        <span>Plan</span>
+                      </Button>
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 7-Day Grid (Spacious multi-column card layout) */}
       {loading || !currentMonday ? (
         <div className="flex min-h-[40vh] items-center justify-center p-8">
           <div className="flex items-center gap-2 text-muted-foreground">
@@ -523,7 +603,7 @@ function PlannerContent() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-7">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {weekDatesList.map((dateStr) => {
             const dayNutrition = daysNutrition.find((d) => d.date === dateStr) ?? {
               date: dateStr,
@@ -544,40 +624,28 @@ function PlannerContent() {
             return (
               <Card
                 key={dateStr}
-                className={`flex flex-col overflow-hidden border transition-shadow duration-200 ${
+                className={`flex flex-col overflow-hidden border transition-all duration-200 ${
                   isToday
                     ? "border-primary/60 ring-2 ring-primary/20 shadow-md bg-card"
                     : "border-border/80 hover:shadow-xs"
                 }`}
               >
-                {/* Day Header with Calorie Totals and Status */}
-                <CardHeader className={`p-3 pb-2.5 border-b ${isToday ? "bg-primary/5" : "bg-muted/40"}`}>
+                {/* Day Header */}
+                <CardHeader className={`p-3.5 pb-2.5 border-b ${isToday ? "bg-primary/5" : "bg-muted/40"}`}>
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <p className="font-bold text-sm tracking-tight">{dayName}</p>
-                          {isToday && (
-                            <Badge className="text-[9px] bg-primary text-primary-foreground px-1.5 py-0 h-4 font-bold uppercase tracking-wider">
-                              Today
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">{dayFormatted}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-[11px] font-semibold text-foreground/85 bg-background/90 px-1.5 py-0.5 rounded border border-border/50 shadow-2xs flex items-center gap-1">
-                        <span>{dayNutrition.calories} kcal</span>
-                        {dayNutrition.isIncomplete && (
-                          <span title={`Partial estimate: some ingredients uncalculated (${dayNutrition.missingIngredients?.join(", ") || "missing data"})`}>
-                            <AlertTriangle className="size-3 text-amber-500" />
-                          </span>
-                        )}
-                      </span>
-                      {renderStatusBadge(dayNutrition.status)}
+                      <p className="font-bold text-sm tracking-tight">{dayName}</p>
+                      {isToday && (
+                        <Badge className="text-[9px] bg-primary text-primary-foreground px-1.5 py-0 h-4 font-bold uppercase tracking-wider">
+                          Today
+                        </Badge>
+                      )}
+                      <span className="text-xs text-muted-foreground">({dayFormatted})</span>
                     </div>
 
+                    <div className="flex items-center gap-1.5">
+                      {renderStatusBadge(dayNutrition.status)}
+                    </div>
                   </div>
 
                   {/* Micro Calorie Progress Bar if goal is set */}
@@ -596,11 +664,21 @@ function PlannerContent() {
                     </div>
                   )}
 
-                  <div className="pt-2 text-[10px] text-muted-foreground flex justify-between items-center border-t border-border/40 mt-1">
-                    <span>
-                      <strong className="text-foreground">{dayNutrition.calories}</strong> / {calorieGoal ? `${calorieGoal} kcal` : "no goal"}
+                  {/* Clean, Non-redundant Nutrition Sub-header */}
+                  <div className="flex items-center justify-between text-xs pt-1.5">
+                    <span className="font-semibold text-foreground flex items-center gap-1">
+                      <span>{dayNutrition.calories}</span>
+                      <span className="text-muted-foreground font-normal">
+                        {calorieGoal ? `/ ${calorieGoal} kcal` : "kcal"}
+                      </span>
+                      {dayNutrition.isIncomplete && (
+                        <span title={`Partial estimate: uncalculated ingredients (${dayNutrition.missingIngredients?.join(", ") || "missing data"})`}>
+                          <AlertTriangle className="size-3 text-amber-500" />
+                        </span>
+                      )}
                     </span>
-                    <span className="font-mono">
+
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       <span className="text-blue-600 dark:text-blue-400">P:{dayNutrition.protein}g</span>{" "}
                       <span className="text-amber-600 dark:text-amber-400">C:{dayNutrition.carbs}g</span>{" "}
                       <span className="text-emerald-600 dark:text-emerald-400">F:{dayNutrition.fat}g</span>
@@ -609,27 +687,18 @@ function PlannerContent() {
                 </CardHeader>
 
                 {/* 4 Meal Slots */}
-                <CardContent className="flex-1 p-2 space-y-3">
+                <CardContent className="flex-1 p-3 space-y-3">
                   {SLOTS.map(({ value: slotKey, label: slotLabel, icon: SlotIcon, color: slotColor }) => {
                     const slotItems = items.filter(
                       (item) => item.plan_date === dateStr && item.slot === slotKey
                     );
-                    const slotCalories = slotItems.reduce((acc, it) => {
-                      const m = dayNutrition.meals?.find((nut) => nut.itemId === it.id);
-                      return acc + (m?.calories || 0);
-                    }, 0);
 
                     return (
                       <div key={slotKey} className="space-y-1.5">
-                        <div className="flex items-center justify-between px-1">
+                        <div className="flex items-center justify-between px-0.5">
                           <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                            <SlotIcon className={`size-3 ${slotColor}`} />
+                            <SlotIcon className={`size-3.5 ${slotColor}`} />
                             <span>{slotLabel}</span>
-                            {slotCalories > 0 && (
-                              <span className="text-[10px] font-normal text-muted-foreground/80 lowercase">
-                                ({slotCalories} kcal)
-                              </span>
-                            )}
                           </span>
                           <AddToPlanDialog
                             defaultDate={dateStr}
@@ -668,11 +737,14 @@ function PlannerContent() {
                           slotItems.map((item) => {
                             const mealNut = dayNutrition.meals?.find((m) => m.itemId === item.id);
                             const isExpanded = expandedNutItems.has(item.id);
+                            const isMealCompleted = completedRecipeIds.includes(item.recipe_id);
 
                             return (
                               <div
                                 key={item.id}
-                                className="group rounded-lg border bg-card p-2 text-xs shadow-2xs space-y-1.5 transition-all hover:border-primary/40 hover:shadow-xs"
+                                className={`group rounded-lg border bg-card p-2 text-xs shadow-2xs space-y-1.5 transition-all hover:shadow-xs ${
+                                  isMealCompleted ? "border-emerald-500/40" : "hover:border-primary/40"
+                                }`}
                               >
                                 <div className="flex items-start gap-2">
                                   {/* Meal Thumbnail Image */}
@@ -703,7 +775,7 @@ function PlannerContent() {
                                       <div className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono">
                                         <span>{item.servings}x</span>
                                         {mealNut && mealNut.calories > 0 && (
-                                          <span className="flex items-center gap-1">
+                                          <span className="flex items-center gap-0.5">
                                             <span>• {mealNut.calories} kcal</span>
                                             {mealNut.isIncomplete && (
                                               <span title={`Partial estimate (missing: ${mealNut.missingIngredients?.join(", ") || "ingredients"})`}>
@@ -712,9 +784,19 @@ function PlannerContent() {
                                             )}
                                           </span>
                                         )}
-
                                       </div>
                                     </div>
+
+                                    {/* Completion Indicator */}
+                                    {isMealCompleted && (
+                                      <div className="mt-1 flex items-center">
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
+                                          <CheckCircle2 className="size-2.5" />
+                                          <span>Ready to cook</span>
+                                        </span>
+                                      </div>
+                                    )}
+
                                     {item.description && (
                                       <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">
                                         {item.description}

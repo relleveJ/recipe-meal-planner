@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { CalendarPlus, Loader2, Search, Utensils, ChefHat } from "lucide-react";
+import { CalendarPlus, Loader2, Search, Utensils, ChefHat, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 
@@ -60,9 +60,34 @@ export function AddToPlanDialog({
   const [ownRecipes, setOwnRecipes] = useState<{ id: string; title: string }[]>([]);
   const [loadingOwn, setLoadingOwn] = useState(false);
   const [ownLoaded, setOwnLoaded] = useState(false);
+  const [favoriteRecipes, setFavoriteRecipes] = useState<{ id: string; title: string }[]>([]);
+  const [loadingFavs, setLoadingFavs] = useState(false);
+  const [favsLoaded, setFavsLoaded] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState<{ id: string; title: string } | null>(
     fixedRecipeId && fixedRecipeTitle ? { id: fixedRecipeId, title: fixedRecipeTitle } : null
   );
+
+  async function loadFavoriteRecipes() {
+    if (favsLoaded) return;
+    setLoadingFavs(true);
+    try {
+      const res = await fetch("/api/v1/favorites");
+      if (res.ok) {
+        const data = await res.json();
+        setFavoriteRecipes(
+          (data.favorites ?? []).map((f: { recipe_id: string; title: string }) => ({
+            id: f.recipe_id,
+            title: f.title,
+          }))
+        );
+        setFavsLoaded(true);
+      }
+    } catch {
+      // Graceful
+    } finally {
+      setLoadingFavs(false);
+    }
+  }
 
   async function loadOwnRecipes() {
     if (ownLoaded) return;
@@ -232,13 +257,45 @@ export function AddToPlanDialog({
                 </div>
               ) : (
                 <Tabs defaultValue="search" className="w-full">
-                  <TabsList className="grid w-full grid-cols-2">
+                  <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="search">Search</TabsTrigger>
+                    <TabsTrigger value="favs" onClick={loadFavoriteRecipes} className="gap-1.5">
+                      <Heart className="size-3.5 text-rose-500" />
+                      <span>Favorites</span>
+                    </TabsTrigger>
                     <TabsTrigger value="own" onClick={loadOwnRecipes} className="gap-1.5">
                       <ChefHat className="size-3.5" />
                       <span>My Recipes</span>
                     </TabsTrigger>
                   </TabsList>
+
+                  <TabsContent value="favs" className="space-y-2 pt-2">
+                    {loadingFavs ? (
+                      <div className="flex items-center justify-center p-4 text-xs text-muted-foreground gap-2">
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Loading your favorites...</span>
+                      </div>
+                    ) : favoriteRecipes.length === 0 ? (
+                      <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground space-y-1">
+                        <p>No favorite recipes saved yet.</p>
+                        <p className="text-[11px]">Heart recipes in &quot;Recipes&quot; to pick them quickly here.</p>
+                      </div>
+                    ) : (
+                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                        {favoriteRecipes.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedRecipe(r)}
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                          >
+                            <span className="truncate">{r.title}</span>
+                            <span className="text-primary font-medium ml-2 shrink-0">Select</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
 
                   <TabsContent value="search" className="space-y-2 pt-2">
                     <div className="flex gap-2">

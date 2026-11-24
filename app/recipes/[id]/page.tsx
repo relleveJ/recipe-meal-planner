@@ -27,9 +27,11 @@ import {
   Edit2,
   ShieldAlert,
   AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { mondayOf } from "@/lib/dates";
 import { findAllergens } from "@/lib/diet";
 import type { Recipe } from "@/lib/services/themealdb";
 import type { RecipeNutrition } from "@/lib/nutrition";
@@ -47,6 +49,7 @@ function RecipeDetailContent({ params }: PageProps) {
   const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
   const [userAllergens, setUserAllergens] = useState<string[]>([]);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [isCompletedInPlan, setIsCompletedInPlan] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,11 +58,15 @@ function RecipeDetailContent({ params }: PageProps) {
       setLoading(true);
       setError(null);
       try {
-        // Fetch recipe, nutrition, user profile allergens, and favorite status in parallel
-        const [recipeRes, profileRes, favRes] = await Promise.all([
+        const todayStr = new Date().toISOString().split("T")[0];
+        const monday = mondayOf(todayStr);
+
+        // Fetch recipe, nutrition, user profile allergens, favorite status, and grocery completion
+        const [recipeRes, profileRes, favRes, groceryRes] = await Promise.all([
           fetch(`/api/v1/recipes/${encodeURIComponent(id)}`),
           fetch("/api/v1/profile").catch(() => null),
           fetch("/api/v1/favorites").catch(() => null),
+          fetch(`/api/v1/grocery-list?week=${monday}`).catch(() => null),
         ]);
 
         if (!recipeRes.ok) {
@@ -83,6 +90,11 @@ function RecipeDetailContent({ params }: PageProps) {
             (f: { recipe_id: string }) => f.recipe_id === id
           );
           setIsFavorite(match);
+        }
+
+        if (groceryRes && groceryRes.ok) {
+          const gData = await groceryRes.json();
+          setIsCompletedInPlan((gData.completedRecipeIds ?? []).includes(id));
         }
 
         // Fetch drink suggestions (FR-14)
@@ -165,7 +177,13 @@ function RecipeDetailContent({ params }: PageProps) {
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 items-center">
+                {isCompletedInPlan && (
+                  <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 shadow-2xs">
+                    <CheckCircle2 className="size-3.5" />
+                    <span>In Weekly Plan • Ready to Cook</span>
+                  </Badge>
+                )}
                 {recipe.category && <Badge variant="secondary">{recipe.category}</Badge>}
                 {recipe.area && <Badge variant="outline">{recipe.area} Cuisine</Badge>}
               </div>

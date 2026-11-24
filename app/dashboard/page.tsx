@@ -28,9 +28,9 @@ import {
   Package,
   Heart,
   ChefHat,
-  Target,
   TrendingUp,
   AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
@@ -90,6 +90,16 @@ function DashboardContent() {
   const [groceryCount, setGroceryCount] = useState<number>(0);
   const [favoritesCount, setFavoritesCount] = useState<number>(0);
   const [myRecipesCount, setMyRecipesCount] = useState<number>(0);
+  const [readyToCookRecipes, setReadyToCookRecipes] = useState<
+    Array<{
+      recipeId: string;
+      title: string;
+      image: string | null;
+      servings: number;
+      planDate?: string;
+      slot?: string;
+    }>
+  >([]);
 
   // Incomplete Nutrition Tracking (USDA warnings)
   const [incompleteRecipes, setIncompleteRecipes] = useState<string[]>([]);
@@ -168,6 +178,8 @@ function DashboardContent() {
         if (groceryRes && groceryRes.ok) {
           const gData = await groceryRes.json();
           setGroceryCount(gData.items?.length ?? 0);
+          const completed = (gData.recipes ?? []).filter((r: { isCompleted: boolean }) => r.isCompleted);
+          setReadyToCookRecipes(completed);
         }
 
         if (favRes && favRes.ok) {
@@ -296,15 +308,10 @@ function DashboardContent() {
           {/* ================= 5 BASIC ANALYTICS CARDS ================= */}
           <div>
             <div className="flex items-center justify-between pb-3 mb-4 border-b">
-              <div>
-                <h2 className="text-lg font-semibold flex items-center gap-2">
-                  <TrendingUp className="size-5 text-primary" />
-                  <span>5 Core Analytics & Health Gauges</span>
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  High-level weekly planning adherence, nutritional balance, and inventory metrics.
-                </p>
-              </div>
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <TrendingUp className="size-4 text-primary" />
+                <span>Weekly Overview</span>
+              </h2>
             </div>
 
             {/* Incomplete / Partial Nutrition Warning Banner */}
@@ -654,40 +661,91 @@ function DashboardContent() {
                 </Card>
               )}
 
-              {/* Quick Actions Card */}
-              <Card className="border-border/80 bg-muted/20">
+              {/* Ready to Cook (All Checked-off Recipes from Grocery) */}
+              <Card className="border-border/80">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
+                      <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Ready to Cook</span>
+                    </CardTitle>
+                    <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                      {readyToCookRecipes.length} ready
+                    </Badge>
+                  </div>
+                  <CardDescription className="text-xs">
+                    Planned recipes with all required grocery ingredients checked off
+                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2">
-                  <Link href="/my-recipes" className="block">
-                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
-                      <span className="flex items-center gap-1.5">
-                        <ChefHat className="size-3.5 text-primary" />
-                        <span>Create Custom Recipe</span>
-                      </span>
-                      <ArrowRight className="size-3" />
-                    </Button>
-                  </Link>
-                  <Link href="/pantry" className="block">
-                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
-                      <span className="flex items-center gap-1.5">
-                        <Package className="size-3.5 text-emerald-500" />
-                        <span>Manage Pantry Stock</span>
-                      </span>
-                      <ArrowRight className="size-3" />
-                    </Button>
-                  </Link>
-                  <Link href="/profile" className="block">
-                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
-                      <span className="flex items-center gap-1.5">
-                        <Target className="size-3.5 text-orange-500" />
-                        <span>Set Daily Calorie Target</span>
-                      </span>
-                      <ArrowRight className="size-3" />
-                    </Button>
-                  </Link>
+                <CardContent className="space-y-2.5">
+                  {readyToCookRecipes.length === 0 ? (
+                    <div className="rounded-lg border border-dashed p-4 text-center space-y-2 text-xs text-muted-foreground">
+                      <Utensils className="size-5 mx-auto text-muted-foreground/60" />
+                      <p>No meals ready to cook yet.</p>
+                      <Link href="/grocery" className="inline-block text-primary hover:underline font-medium text-[11px]">
+                        Check off items in Grocery List &rarr;
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1 divide-y divide-border/40">
+                      {readyToCookRecipes.map((recipe) => (
+                        <div
+                          key={recipe.recipeId}
+                          className="flex items-center justify-between gap-2.5 pt-2 first:pt-0"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="relative size-10 shrink-0 rounded-md overflow-hidden bg-muted border flex items-center justify-center">
+                              {recipe.image ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={recipe.image}
+                                  alt={recipe.title}
+                                  className="size-full object-cover"
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLElement).style.display = "none";
+                                  }}
+                                />
+                              ) : (
+                                <Utensils className="size-4 text-muted-foreground" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium text-xs truncate" title={recipe.title}>
+                                {recipe.title}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground">
+                                {recipe.slot ? `${recipe.slot} • ` : ""}
+                                {recipe.servings}x servings
+                              </p>
+                            </div>
+                          </div>
+                          <Link href={`/recipes/${recipe.recipeId}`} className="shrink-0">
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              className="gap-1 text-[11px] h-7 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                            >
+                              <span>Cook</span>
+                              <ArrowRight className="size-3" />
+                            </Button>
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
+                {readyToCookRecipes.length > 0 && (
+                  <CardFooter className="border-t pt-2.5">
+                    <Link
+                      href="/grocery"
+                      className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 w-full justify-between"
+                    >
+                      <span>Manage ingredients in Grocery</span>
+                      <ArrowRight className="size-3" />
+                    </Link>
+                  </CardFooter>
+                )}
               </Card>
             </div>
           </div>
