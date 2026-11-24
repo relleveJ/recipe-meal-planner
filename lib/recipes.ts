@@ -1,5 +1,6 @@
 import { cached } from "@/lib/cache";
 import { lookup } from "@/lib/services/themealdb";
+import { getDrinkById } from "@/lib/services/thecocktaildb";
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe } from "@/lib/services/themealdb";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -13,6 +14,7 @@ export type UnifiedRecipe = Recipe & {
  * Loads a recipe by ID.
  * - If ID starts with "own-", loads from the public.own_recipes table via the provided
  *   or created Supabase client (RLS enforces privacy to the owner). Own recipes are NOT cached.
+ * - If ID starts with "drink-", loads from TheCocktailDB.
  * - Otherwise, loads from TheMealDB with 24-hour api_cache.
  */
 export async function getRecipe(
@@ -57,7 +59,30 @@ export async function getRecipe(
     }
   }
 
-  // 2. TheMealDB recipe (FR-07, FR-08)
+  // 2. TheCocktailDB drink (FR-14)
+  if (id.startsWith("drink-")) {
+    const rawDrinkId = id.replace(/^drink-/, "");
+    try {
+      const drink = await cached(`drink:id:${rawDrinkId}`, 24 * 60 * 60, () => getDrinkById(rawDrinkId));
+      if (!drink) return null;
+      return {
+        id: `drink-${drink.id}`,
+        title: drink.name,
+        category: drink.category || "Beverage",
+        area: "Cocktail",
+        instructions: drink.instructions || "Mix and serve chilled.",
+        image: drink.image,
+        source: "",
+        ingredients: [],
+        servings: 1,
+        isOwn: false,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  // 3. TheMealDB recipe (FR-07, FR-08)
   const meal = await cached(`recipe:${id}`, 24 * 60 * 60, () => lookup(id));
   if (!meal) return null;
 
@@ -66,3 +91,4 @@ export async function getRecipe(
     isOwn: false,
   };
 }
+

@@ -8,15 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Menu, X, UtensilsCrossed, ShieldCheck, User } from "lucide-react";
 
 const NAV_LINKS = [
+  { href: "/dashboard", label: "Dashboard" },
   { href: "/recipes", label: "Recipes" },
-  { href: "/my-recipes", label: "My Recipes" },
   { href: "/planner", label: "Planner" },
+  { href: "/my-recipes", label: "My Recipes" },
   { href: "/favorites", label: "Favorites" },
   { href: "/grocery", label: "Grocery" },
   { href: "/pantry", label: "Pantry" },
   { href: "/suggestions", label: "Suggestions" },
   { href: "/profile", label: "Profile" },
 ] as const;
+
 
 export function SiteNav() {
   const pathname = usePathname();

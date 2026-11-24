@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Card,
   CardContent,
@@ -24,6 +25,9 @@ import {
   Sparkles,
   CheckCircle2,
   Package,
+  Utensils,
+  Layers,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays } from "@/lib/dates";
@@ -35,6 +39,19 @@ type GroceryItem = {
   quantity: string;
   checked: boolean;
 };
+
+type PlannedRecipe = {
+  recipeId: string;
+  title: string;
+  image: string | null;
+  servings: number;
+  planDate?: string;
+  slot?: string;
+  ingredients: Array<{ name: string; measure: string }>;
+};
+
+const RECIPES_PER_PAGE = 4;
+const ITEMS_PER_PAGE = 12;
 
 function getInitialMonday(): string {
   if (typeof window === "undefined") return "2026-11-23";
@@ -48,6 +65,10 @@ function getInitialMonday(): string {
 function GroceryContent() {
   const [currentMonday, setCurrentMonday] = useState<string>(getInitialMonday);
   const [items, setItems] = useState<GroceryItem[]>([]);
+  const [recipes, setRecipes] = useState<PlannedRecipe[]>([]);
+  const [viewMode, setViewMode] = useState<"by-recipe" | "consolidated">("by-recipe");
+  const [recipePage, setRecipePage] = useState(1);
+  const [itemPage, setItemPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [emailing, setEmailing] = useState(false);
 
@@ -59,7 +80,12 @@ function GroceryContent() {
         const res = await fetch(`/api/v1/grocery-list?week=${encodeURIComponent(currentMonday)}`);
         if (!res.ok) throw new Error("Failed to load grocery list");
         const data = await res.json();
-        if (active) setItems(data.items ?? []);
+        if (active) {
+          setItems(data.items ?? []);
+          setRecipes(data.recipes ?? []);
+          setRecipePage(1);
+          setItemPage(1);
+        }
       } catch {
         if (active) toast.error("Could not load grocery list");
       } finally {
@@ -155,17 +181,31 @@ function GroceryContent() {
 
   const checkedCount = items.filter((i) => i.checked).length;
 
+  // Pagination for recipes
+  const totalRecipePages = Math.max(1, Math.ceil(recipes.length / RECIPES_PER_PAGE));
+  const paginatedRecipes = recipes.slice(
+    (recipePage - 1) * RECIPES_PER_PAGE,
+    recipePage * RECIPES_PER_PAGE
+  );
+
+  // Pagination for consolidated items
+  const totalItemPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
+  const paginatedItems = items.slice(
+    (itemPage - 1) * ITEMS_PER_PAGE,
+    itemPage * ITEMS_PER_PAGE
+  );
+
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-4 py-8 sm:p-6 print:p-0 print:max-w-none">
+    <main className="mx-auto max-w-5xl space-y-6 p-4 py-8 sm:p-6 print:p-0 print:max-w-none">
       {/* Top Header & Actions (hidden in print) */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <ShoppingCart className="size-7 text-primary" />
-            <span>Grocery List</span>
+            <span>Weekly Grocery List</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Auto-generated from your weekly meal plan with pantry staples already subtracted.
+            Auto-generated from your weekly planned meals with your pantry stock automatically subtracted.
           </p>
         </div>
 
@@ -226,130 +266,337 @@ function GroceryContent() {
         </div>
       </div>
 
+      {/* View Switcher: "By Recipe (with Image)" vs "Consolidated List" (hidden in print) */}
+      <div className="flex items-center justify-between print:hidden">
+        <div className="flex items-center gap-2 border rounded-lg p-1 bg-muted/40">
+          <button
+            type="button"
+            onClick={() => setViewMode("by-recipe")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+              viewMode === "by-recipe"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Utensils className="size-3.5" />
+            <span>Grouped by Recipe ({recipes.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("consolidated")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+              viewMode === "consolidated"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Layers className="size-3.5" />
+            <span>Consolidated Shopping List ({items.length})</span>
+          </button>
+        </div>
+
+        {viewMode === "consolidated" && items.length > 0 && (
+          <span className="text-xs text-muted-foreground">
+            <strong className="text-foreground">{checkedCount}</strong> of {items.length} ticked off
+          </span>
+        )}
+      </div>
+
       {/* Printable Header (Visible ONLY on print) */}
       <div className="hidden print:block mb-6 border-b pb-4">
         <h1 className="text-2xl font-bold">Recipe and Meal Planner - Grocery List</h1>
         <p className="text-sm text-gray-600">Week of {currentMonday}</p>
       </div>
 
-      {/* Grocery Items List */}
-      <Card className="print:border-none print:shadow-none">
-        <CardHeader className="print:hidden">
-          <CardTitle className="text-lg flex items-center justify-between">
-            <span>Ingredients to Buy ({items.length})</span>
-            {items.length > 0 && (
-              <span className="text-xs font-normal text-muted-foreground">
-                {checkedCount} of {items.length} ticked off
-              </span>
-            )}
-          </CardTitle>
-          <CardDescription>
-            Duplicates are combined and pantry items are automatically subtracted.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex min-h-[30vh] items-center justify-center p-8">
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="size-6 animate-spin" />
-                <span>Generating grocery list...</span>
-              </div>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-10 text-center space-y-3 print:hidden">
-              <Sparkles className="size-8 mx-auto text-muted-foreground" />
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold">Nothing to buy for this week</h3>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  Either no meals are planned for this week, or all needed ingredients are already in your pantry.
-                </p>
-              </div>
-              <Link href="/planner" className="inline-block pt-1">
-                <Button size="sm" variant="outline" className="gap-1.5">
-                  <Calendar className="size-3.5" />
-                  <span>Go to Weekly Planner</span>
-                </Button>
-              </Link>
-            </div>
-          ) : (
-            <ul className="divide-y rounded-lg border text-sm print:border-none overflow-hidden">
-              {items.map((item) => {
-                const meta = getIngredientMetadata(item.name);
-                const imgUrl = getIngredientImageUrl(item.name);
-
-                return (
-                  <li
-                    key={item.key}
-                    className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 transition-colors ${
-                      item.checked ? "bg-muted/40 text-muted-foreground" : "hover:bg-muted/20"
-                    }`}
-                  >
-                    <label
-                      htmlFor={`item-${item.key}`}
-                      className="flex items-center gap-3 sm:gap-3.5 cursor-pointer flex-1 min-w-0"
-                    >
-                      <Checkbox
-                        id={`item-${item.key}`}
-                        checked={item.checked}
-                        onCheckedChange={(c) => handleToggleCheck(item, c === true)}
-                        className="print:border-black shrink-0"
-                      />
-
-                      {/* Ingredient Image Thumbnail */}
-                      <div className="relative size-11 sm:size-12 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center p-0.5">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={imgUrl}
-                          alt={item.name}
-                          className="size-full object-contain"
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = "none";
-                          }}
+      {/* Loading State */}
+      {loading ? (
+        <div className="flex min-h-[30vh] items-center justify-center p-8">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="size-6 animate-spin text-primary" />
+            <span>Loading grocery list...</span>
+          </div>
+        </div>
+      ) : items.length === 0 && recipes.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-10 text-center space-y-3 print:hidden">
+          <Sparkles className="size-8 mx-auto text-muted-foreground" />
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold">Nothing to buy for this week</h3>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              Either no meals are planned for this week, or all needed ingredients are already in your pantry.
+            </p>
+          </div>
+          <Link href="/planner" className="inline-block pt-1">
+            <Button size="sm" variant="outline" className="gap-1.5">
+              <Calendar className="size-3.5" />
+              <span>Go to Weekly Planner</span>
+            </Button>
+          </Link>
+        </div>
+      ) : (
+        <>
+          {/* ================= VIEW 1: GROUPED BY RECIPE (with Recipe Images) ================= */}
+          {viewMode === "by-recipe" && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {paginatedRecipes.map((r) => (
+                  <Card key={r.recipeId} className="flex flex-col overflow-hidden border-border/80 shadow-xs">
+                    {/* Recipe Image Banner */}
+                    <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                      {r.image ? (
+                        <Image
+                          src={r.image}
+                          alt={r.title}
+                          fill
+                          sizes="(max-width: 768px) 100vw, 50vw"
+                          className="object-cover"
+                          unoptimized
                         />
-                        <Package className="size-4 text-muted-foreground/40 absolute -z-10" />
-                      </div>
-
-                      {/* Name, Category Badge & Description */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`font-semibold capitalize truncate ${
-                              item.checked ? "line-through text-muted-foreground" : "text-foreground"
-                            }`}
-                          >
-                            {item.name}
-                          </span>
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
-                            {meta.category}
-                          </Badge>
+                      ) : (
+                        <div className="flex size-full items-center justify-center bg-muted text-muted-foreground">
+                          <Utensils className="size-8" />
                         </div>
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                          {meta.description}
-                        </p>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-3">
+                        <div className="text-white">
+                          <p className="font-bold text-sm sm:text-base leading-snug line-clamp-1">{r.title}</p>
+                          <div className="flex items-center gap-1.5 text-xs text-white/80 mt-0.5">
+                            {r.planDate && <span>{r.planDate}</span>}
+                            {r.slot && <span className="capitalize">• {r.slot}</span>}
+                            <span>• {r.servings} servings</span>
+                          </div>
+                        </div>
                       </div>
-                    </label>
+                    </div>
 
-                    {item.quantity && (
-                      <span className="text-xs font-semibold shrink-0 bg-muted px-2.5 py-1 rounded-md text-foreground">
-                        {item.quantity}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-        {items.length > 0 && checkedCount === items.length && (
-          <CardFooter className="border-t pt-4 print:hidden">
-            <div className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400 font-medium">
-              <CheckCircle2 className="size-4" />
-              <span>All grocery items have been checked off!</span>
+                    {/* Ingredients needed for this recipe */}
+                    <CardHeader className="p-4 pb-2">
+                      <CardTitle className="text-sm font-semibold flex items-center justify-between">
+                        <span>Ingredients to Buy</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {r.ingredients.length} items
+                        </span>
+                      </CardTitle>
+                    </CardHeader>
+
+                    <CardContent className="flex-1 p-4 pt-1">
+                      {r.ingredients.length === 0 ? (
+                        <p className="text-xs text-muted-foreground italic py-2">No specific ingredients listed.</p>
+                      ) : (
+                        <ul className="divide-y text-xs">
+                          {r.ingredients.map((ing, idx) => {
+                            const imgUrl = getIngredientImageUrl(ing.name);
+                            return (
+                              <li key={idx} className="flex items-center justify-between py-2 gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="relative size-6 shrink-0 rounded bg-muted/60 border flex items-center justify-center p-0.5 overflow-hidden">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={imgUrl}
+                                      alt={ing.name}
+                                      className="size-full object-contain"
+                                      loading="lazy"
+                                      onError={(e) => {
+                                        (e.currentTarget as HTMLElement).style.display = "none";
+                                      }}
+                                    />
+                                    <Package className="size-3 text-muted-foreground/30 absolute -z-10" />
+                                  </div>
+                                  <span className="font-medium text-foreground truncate capitalize">{ing.name}</span>
+                                </div>
+                                <span className="text-muted-foreground shrink-0 font-mono text-[11px] bg-muted/70 px-1.5 py-0.5 rounded">
+                                  {ing.measure}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </CardContent>
+
+                    <CardFooter className="border-t p-3 bg-muted/20 flex items-center justify-between">
+                      <Link href={`/recipes/${r.recipeId}`}>
+                        <Button variant="ghost" size="sm" className="gap-1 text-xs h-7 text-primary">
+                          <span>View Recipe Details</span>
+                          <ArrowRight className="size-3" />
+                        </Button>
+                      </Link>
+                    </CardFooter>
+                  </Card>
+                ))}
+              </div>
+
+              {/* Recipe Pagination Controls */}
+              {totalRecipePages > 1 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t">
+                  <p className="text-xs text-muted-foreground">
+                    Showing recipes <span className="font-semibold text-foreground">{(recipePage - 1) * RECIPES_PER_PAGE + 1}</span>–
+                    <span className="font-semibold text-foreground">{Math.min(recipes.length, recipePage * RECIPES_PER_PAGE)}</span> of{" "}
+                    <span className="font-semibold text-foreground">{recipes.length}</span> planned
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={recipePage <= 1}
+                      onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
+                      className="gap-1 text-xs h-8"
+                    >
+                      <ChevronLeft className="size-4" />
+                      <span>Previous</span>
+                    </Button>
+                    <span className="text-xs px-2 font-medium">
+                      {recipePage} / {totalRecipePages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={recipePage >= totalRecipePages}
+                      onClick={() => setRecipePage((p) => Math.min(totalRecipePages, p + 1))}
+                      className="gap-1 text-xs h-8"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
-          </CardFooter>
-        )}
-      </Card>
+          )}
+
+          {/* ================= VIEW 2: CONSOLIDATED CHECKLIST ================= */}
+          {viewMode === "consolidated" && (
+            <Card className="print:border-none print:shadow-none">
+              <CardHeader className="print:hidden">
+                <CardTitle className="text-lg flex items-center justify-between">
+                  <span>Consolidated Ingredients ({items.length})</span>
+                  {items.length > 0 && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {checkedCount} of {items.length} ticked off
+                    </span>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  Duplicates across recipes are combined and pantry items are automatically subtracted.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="divide-y rounded-lg border text-sm print:border-none overflow-hidden">
+                  {paginatedItems.map((item) => {
+                    const meta = getIngredientMetadata(item.name);
+                    const imgUrl = getIngredientImageUrl(item.name);
+
+                    return (
+                      <li
+                        key={item.key}
+                        className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 transition-colors ${
+                          item.checked ? "bg-muted/40 text-muted-foreground" : "hover:bg-muted/20"
+                        }`}
+                      >
+                        <label
+                          htmlFor={`item-${item.key}`}
+                          className="flex items-center gap-3 sm:gap-3.5 cursor-pointer flex-1 min-w-0"
+                        >
+                          <Checkbox
+                            id={`item-${item.key}`}
+                            checked={item.checked}
+                            onCheckedChange={(c) => handleToggleCheck(item, c === true)}
+                            className="print:border-black shrink-0"
+                          />
+
+                          {/* Ingredient Image Thumbnail */}
+                          <div className="relative size-11 sm:size-12 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center p-0.5">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={imgUrl}
+                              alt={item.name}
+                              className="size-full object-contain"
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = "none";
+                              }}
+                            />
+                            <Package className="size-4 text-muted-foreground/40 absolute -z-10" />
+                          </div>
+
+                          {/* Name, Category Badge & Description */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`font-semibold capitalize truncate ${
+                                  item.checked ? "line-through text-muted-foreground" : "text-foreground"
+                                }`}
+                              >
+                                {item.name}
+                              </span>
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+                                {meta.category}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                              {meta.description}
+                            </p>
+                          </div>
+                        </label>
+
+                        {item.quantity && (
+                          <span className="text-xs font-semibold shrink-0 bg-muted px-2.5 py-1 rounded-md text-foreground">
+                            {item.quantity}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {/* Items Pagination Controls */}
+                {totalItemPages > 1 && (
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 mt-2">
+                    <p className="text-xs text-muted-foreground">
+                      Showing items <span className="font-semibold text-foreground">{(itemPage - 1) * ITEMS_PER_PAGE + 1}</span>–
+                      <span className="font-semibold text-foreground">{Math.min(items.length, itemPage * ITEMS_PER_PAGE)}</span> of{" "}
+                      <span className="font-semibold text-foreground">{items.length}</span>
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={itemPage <= 1}
+                        onClick={() => setItemPage((p) => Math.max(1, p - 1))}
+                        className="gap-1 text-xs h-8"
+                      >
+                        <ChevronLeft className="size-4" />
+                        <span>Previous</span>
+                      </Button>
+                      <span className="text-xs px-2 font-medium">
+                        {itemPage} / {totalItemPages}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={itemPage >= totalItemPages}
+                        onClick={() => setItemPage((p) => Math.min(totalItemPages, p + 1))}
+                        className="gap-1 text-xs h-8"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+
+              {items.length > 0 && checkedCount === items.length && (
+                <CardFooter className="border-t pt-4 print:hidden">
+                  <div className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400 font-medium">
+                    <CheckCircle2 className="size-4" />
+                    <span>All grocery items have been checked off!</span>
+                  </div>
+                </CardFooter>
+              )}
+            </Card>
+          )}
+        </>
+      )}
     </main>
   );
 }
@@ -358,9 +605,9 @@ export default function GroceryPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center p-6">
+        <main className="mx-auto flex min-h-[60vh] max-w-5xl items-center justify-center p-6">
           <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-6 animate-spin" />
+            <Loader2 className="size-6 animate-spin text-primary" />
             <span>Loading grocery list...</span>
           </div>
         </main>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   UtensilsCrossed,
@@ -167,6 +167,18 @@ export default function Home() {
   // Video Player State
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = true;
+      videoRef.current.play().then(() => {
+        setIsVideoPlaying(true);
+      }).catch(() => {
+        setIsVideoPlaying(false);
+      });
+    }
+  }, []);
 
   // Auto-advance Recipe Carousel every 5 seconds
   useEffect(() => {
@@ -395,7 +407,7 @@ export default function Home() {
             <div className="lg:col-span-7">
               <div className="relative rounded-2xl overflow-hidden border bg-black shadow-md aspect-video group">
                 <video
-                  src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+                  ref={videoRef}
                   poster="https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1200&q=80"
                   className="size-full object-cover"
                   autoPlay
@@ -403,11 +415,43 @@ export default function Home() {
                   muted={isVideoMuted}
                   playsInline
                   id="culinary-showcase-video"
-                />
+                  onPlay={() => setIsVideoPlaying(true)}
+                  onPause={() => setIsVideoPlaying(false)}
+                >
+                  <source
+                    src="https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f0/Rice_Cooking_on_a_gas_stove.webm/Rice_Cooking_on_a_gas_stove.webm.480p.vp9.webm"
+                    type="video/webm"
+                  />
+                  <source
+                    src="https://upload.wikimedia.org/wikipedia/commons/f/f0/Rice_Cooking_on_a_gas_stove.webm"
+                    type="video/webm"
+                  />
+                  <source
+                    src="https://www.w3schools.com/html/mov_bbb.mp4"
+                    type="video/mp4"
+                  />
+                  Your browser does not support HTML5 video.
+                </video>
+
+                {/* Big Center Play Button if Paused */}
+                {!isVideoPlaying && (
+                  <div
+                    onClick={() => {
+                      if (videoRef.current) {
+                        videoRef.current.play().then(() => setIsVideoPlaying(true)).catch(() => {});
+                      }
+                    }}
+                    className="absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer z-20"
+                  >
+                    <div className="size-16 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
+                      <Play className="size-8 ml-1" />
+                    </div>
+                  </div>
+                )}
 
                 {/* Video Controls Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 flex flex-col justify-between p-4 sm:p-6 opacity-90 transition-opacity">
-                  <div className="flex items-center justify-between">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35 flex flex-col justify-between p-4 sm:p-6 opacity-95 pointer-events-none z-10">
+                  <div className="flex items-center justify-between pointer-events-auto">
                     <Badge className="bg-primary/90 text-primary-foreground font-semibold text-xs gap-1.5 shadow-2xs">
                       <Sparkles className="size-3" />
                       <span>Culinary Technique & Kitchen Artistry</span>
@@ -415,10 +459,9 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => {
-                        const video = document.getElementById("culinary-showcase-video") as HTMLVideoElement;
-                        if (video) {
-                          video.muted = !video.muted;
-                          setIsVideoMuted(video.muted);
+                        if (videoRef.current) {
+                          videoRef.current.muted = !videoRef.current.muted;
+                          setIsVideoMuted(videoRef.current.muted);
                         }
                       }}
                       className="size-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/90 transition-colors"
@@ -428,7 +471,7 @@ export default function Home() {
                     </button>
                   </div>
 
-                  <div className="flex items-end justify-between">
+                  <div className="flex items-end justify-between pointer-events-auto">
                     <div>
                       <p className="text-white font-bold text-base sm:text-lg">
                         Master the Heat: Searing, Glazing, & Layering
@@ -440,13 +483,11 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => {
-                        const video = document.getElementById("culinary-showcase-video") as HTMLVideoElement;
-                        if (video) {
-                          if (video.paused) {
-                            video.play();
-                            setIsVideoPlaying(true);
+                        if (videoRef.current) {
+                          if (videoRef.current.paused) {
+                            videoRef.current.play().then(() => setIsVideoPlaying(true)).catch(() => {});
                           } else {
-                            video.pause();
+                            videoRef.current.pause();
                             setIsVideoPlaying(false);
                           }
                         }

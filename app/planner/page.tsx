@@ -43,6 +43,11 @@ import {
   ShoppingCart,
   ChefHat,
   Utensils,
+  Sunrise,
+  Sun,
+  Moon,
+  Coffee,
+  GlassWater,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
@@ -90,11 +95,12 @@ type WeekNutrition = {
 };
 
 const SLOTS = [
-  { value: "breakfast", label: "Breakfast" },
-  { value: "lunch", label: "Lunch" },
-  { value: "dinner", label: "Dinner" },
-  { value: "snack", label: "Snack" },
+  { value: "breakfast", label: "Breakfast", icon: Sunrise, color: "text-amber-500", bg: "bg-amber-500/10" },
+  { value: "lunch", label: "Lunch", icon: Sun, color: "text-orange-500", bg: "bg-orange-500/10" },
+  { value: "dinner", label: "Dinner", icon: Moon, color: "text-indigo-500", bg: "bg-indigo-500/10" },
+  { value: "snack", label: "Snack", icon: Coffee, color: "text-pink-500", bg: "bg-pink-500/10" },
 ] as const;
+
 
 function getInitialMonday(): string {
   if (typeof window === "undefined") return "2026-11-23";
@@ -122,6 +128,30 @@ function PlannerContent() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [expandedNutItems, setExpandedNutItems] = useState<Set<string>>(new Set());
+
+  // Drink Pairing State (TheCocktailDB)
+  const [pairingMeal, setPairingMeal] = useState<{ id: string; title: string; date: string; slot: string } | null>(null);
+  const [pairedDrinks, setPairedDrinks] = useState<Array<{ id: string; name: string; image: string | null }>>([]);
+  const [pairingLoading, setPairingLoading] = useState(false);
+
+  async function openDrinkPairing(item: MealItem) {
+    setPairingMeal({ id: item.recipe_id, title: item.recipe_title, date: item.plan_date, slot: item.slot });
+    setPairingLoading(true);
+    try {
+      const res = await fetch(`/api/v1/suggestions/drinks?recipeId=${encodeURIComponent(item.recipe_id)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setPairedDrinks(data.drinks ?? []);
+      } else {
+        setPairedDrinks([]);
+      }
+    } catch {
+      setPairedDrinks([]);
+    } finally {
+      setPairingLoading(false);
+    }
+  }
+
 
   function toggleNutItem(id: string) {
     setExpandedNutItems((prev) => {
@@ -483,36 +513,74 @@ function PlannerContent() {
             const dateObj = new Date(dateStr + "T00:00:00Z");
             const dayName = dateObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
             const dayFormatted = dateObj.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+            const todayStr = new Date().toISOString().split("T")[0];
+            const isToday = dateStr === todayStr;
+            const calPct = calorieGoal && calorieGoal > 0 ? Math.round((dayNutrition.calories / calorieGoal) * 100) : 0;
 
             return (
-              <Card key={dateStr} className="flex flex-col overflow-hidden border">
+              <Card
+                key={dateStr}
+                className={`flex flex-col overflow-hidden border transition-shadow duration-200 ${
+                  isToday
+                    ? "border-primary/60 ring-2 ring-primary/20 shadow-md bg-card"
+                    : "border-border/80 hover:shadow-xs"
+                }`}
+              >
                 {/* Day Header with Calorie Totals and Status */}
-                <CardHeader className="bg-muted/40 p-3 pb-2.5 border-b">
+                <CardHeader className={`p-3 pb-2.5 border-b ${isToday ? "bg-primary/5" : "bg-muted/40"}`}>
                   <div className="flex items-center justify-between gap-1">
-                    <div>
-                      <p className="font-bold text-sm">{dayName}</p>
-                      <p className="text-xs text-muted-foreground">{dayFormatted}</p>
+                    <div className="flex items-center gap-1.5">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-sm tracking-tight">{dayName}</p>
+                          {isToday && (
+                            <Badge className="text-[9px] bg-primary text-primary-foreground px-1.5 py-0 h-4 font-bold uppercase tracking-wider">
+                              Today
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">{dayFormatted}</p>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <span className="text-[11px] font-semibold text-foreground/85 bg-background/90 px-1.5 py-0.5 rounded border border-border/50 shadow-2xs">
                         {dayNutrition.calories} kcal
                       </span>
                       {renderStatusBadge(dayNutrition.status)}
                     </div>
                   </div>
-                  <div className="pt-2 text-[11px] text-muted-foreground flex justify-between items-center border-t border-border/50">
+
+                  {/* Micro Calorie Progress Bar if goal is set */}
+                  {calorieGoal && calorieGoal > 0 && (
+                    <div className="w-full bg-muted/80 h-1.5 rounded-full overflow-hidden mt-2">
+                      <div
+                        className={`h-full transition-all duration-500 rounded-full ${
+                          calPct > 105
+                            ? "bg-rose-500"
+                            : calPct >= 85
+                            ? "bg-emerald-500"
+                            : "bg-primary"
+                        }`}
+                        style={{ width: `${Math.min(100, Math.max(calPct, 2))}%` }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="pt-2 text-[10px] text-muted-foreground flex justify-between items-center border-t border-border/40 mt-1">
                     <span>
-                      <strong className="text-foreground">{dayNutrition.calories}</strong> / {calorieGoal ? `${calorieGoal} kcal target` : "no target"}
+                      <strong className="text-foreground">{dayNutrition.calories}</strong> / {calorieGoal ? `${calorieGoal} kcal` : "no goal"}
                     </span>
-                    <span>
-                      P: {dayNutrition.protein}g | C: {dayNutrition.carbs}g | F: {dayNutrition.fat}g
+                    <span className="font-mono">
+                      <span className="text-blue-600 dark:text-blue-400">P:{dayNutrition.protein}g</span>{" "}
+                      <span className="text-amber-600 dark:text-amber-400">C:{dayNutrition.carbs}g</span>{" "}
+                      <span className="text-emerald-600 dark:text-emerald-400">F:{dayNutrition.fat}g</span>
                     </span>
                   </div>
                 </CardHeader>
 
                 {/* 4 Meal Slots */}
                 <CardContent className="flex-1 p-2 space-y-3">
-                  {SLOTS.map(({ value: slotKey, label: slotLabel }) => {
+                  {SLOTS.map(({ value: slotKey, label: slotLabel, icon: SlotIcon, color: slotColor }) => {
                     const slotItems = items.filter(
                       (item) => item.plan_date === dateStr && item.slot === slotKey
                     );
@@ -525,6 +593,7 @@ function PlannerContent() {
                       <div key={slotKey} className="space-y-1.5">
                         <div className="flex items-center justify-between px-1">
                           <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                            <SlotIcon className={`size-3 ${slotColor}`} />
                             <span>{slotLabel}</span>
                             {slotCalories > 0 && (
                               <span className="text-[10px] font-normal text-muted-foreground/80 lowercase">
@@ -539,7 +608,7 @@ function PlannerContent() {
                             trigger={
                               <button
                                 type="button"
-                                className="flex size-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+                                className="flex size-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                                 aria-label={`Add ${slotLabel} on ${dayName}`}
                               >
                                 <Plus className="size-3" />
@@ -549,8 +618,21 @@ function PlannerContent() {
                         </div>
 
                         {slotItems.length === 0 ? (
-                          <div className="rounded-md border border-dashed border-border/60 p-2 text-center text-[11px] text-muted-foreground/60">
-                            Empty
+                          <div className="rounded-lg border border-dashed border-border/70 hover:border-primary/50 bg-muted/10 hover:bg-muted/30 p-2 text-center transition-all">
+                            <AddToPlanDialog
+                              defaultDate={dateStr}
+                              defaultSlot={slotKey}
+                              onSuccess={refreshPlan}
+                              trigger={
+                                <button
+                                  type="button"
+                                  className="flex items-center justify-center gap-1 w-full text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors py-0.5"
+                                >
+                                  <Plus className="size-3" />
+                                  <span>Add {slotLabel}</span>
+                                </button>
+                              }
+                            />
                           </div>
                         ) : (
                           slotItems.map((item) => {
@@ -560,7 +642,7 @@ function PlannerContent() {
                             return (
                               <div
                                 key={item.id}
-                                className="group rounded-md border bg-card p-2 text-xs shadow-2xs space-y-1.5"
+                                className="group rounded-lg border bg-card p-2 text-xs shadow-2xs space-y-1.5 transition-all hover:border-primary/40 hover:shadow-xs"
                               >
                                 <div className="flex items-start gap-2">
                                   {/* Meal Thumbnail Image */}
@@ -613,6 +695,17 @@ function PlannerContent() {
 
                                 {/* Item actions */}
                                 <div className="flex items-center justify-end gap-1 pt-1 border-t border-border/40">
+                                  {/* Beverage Pairing Button (TheCocktailDB) */}
+                                  <button
+                                    type="button"
+                                    onClick={() => openDrinkPairing(item)}
+                                    className="p-1 rounded text-muted-foreground hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors"
+                                    title="Beverage Pairing (TheCocktailDB)"
+                                    aria-label={`Beverage pairing for ${item.recipe_title}`}
+                                  >
+                                    <GlassWater className="size-3 text-blue-500" />
+                                  </button>
+
                                   {mealNut && (
                                     <button
                                       type="button"
@@ -673,6 +766,7 @@ function PlannerContent() {
             );
           })}
         </div>
+
       )}
 
       {/* Action Dialog: Move / Servings / Replace */}
@@ -856,7 +950,81 @@ function PlannerContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Drink Pairing Dialog (TheCocktailDB) */}
+      <Dialog open={pairingMeal !== null} onOpenChange={(o) => !o && setPairingMeal(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <GlassWater className="size-5 text-blue-500" />
+              <span>Beverage Pairing (TheCocktailDB)</span>
+            </DialogTitle>
+            <DialogDescription>
+              {pairingMeal && `Non-alcoholic drinks to pair with "${pairingMeal.title}"`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {pairingLoading ? (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
+              <Loader2 className="size-6 animate-spin text-primary mb-2" />
+              <span className="text-xs text-muted-foreground">Finding matching drinks...</span>
+            </div>
+          ) : pairedDrinks.length === 0 ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              No specific pairings found. Try refreshing or explore mocktails in Recipes.
+            </div>
+          ) : (
+            <div className="space-y-3 py-2">
+              {pairedDrinks.map((drink) => (
+                <div
+                  key={drink.id}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-lg border bg-card hover:bg-muted/30 transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {drink.image ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={drink.image}
+                        alt={drink.name}
+                        className="size-12 rounded-md object-cover shrink-0 border"
+                      />
+                    ) : (
+                      <div className="size-12 rounded-md bg-muted flex items-center justify-center shrink-0">
+                        <GlassWater className="size-5 text-muted-foreground" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm truncate">{drink.name}</p>
+                      <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 px-1.5 py-0.2 rounded">
+                        Non-Alcoholic
+                      </span>
+                    </div>
+                  </div>
+
+                  <AddToPlanDialog
+                    recipeId={`drink-${drink.id}`}
+                    recipeTitle={drink.name}
+                    defaultDate={pairingMeal?.date}
+                    defaultSlot={pairingMeal?.slot as "breakfast" | "lunch" | "dinner" | "snack"}
+                    onSuccess={() => {
+                      setPairingMeal(null);
+                      refreshPlan();
+                    }}
+                    trigger={
+                      <Button size="sm" variant="outline" className="gap-1 text-xs shrink-0">
+                        <Plus className="size-3.5" />
+                        <span>Add to Plan</span>
+                      </Button>
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </main>
+
   );
 }
 

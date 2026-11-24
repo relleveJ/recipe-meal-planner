@@ -24,6 +24,12 @@ import {
   CloudSun,
   Thermometer,
   CloudRain,
+  PieChart,
+  Package,
+  Heart,
+  ChefHat,
+  Target,
+  TrendingUp,
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
@@ -75,9 +81,15 @@ function DashboardContent() {
   const [todayStr] = useState<string>(getTodayString);
   const [dateFormatted] = useState<string>(getFormattedDate);
 
-  const [meals, setMeals] = useState<MealItem[]>([]);
+  const [todayMeals, setTodayMeals] = useState<MealItem[]>([]);
+  const [weekMeals, setWeekMeals] = useState<MealItem[]>([]);
   const [nutrition, setNutrition] = useState<NutritionSummary | null>(null);
   const [goal, setGoal] = useState<number | null>(null);
+  const [pantryCount, setPantryCount] = useState<number>(0);
+  const [groceryCount, setGroceryCount] = useState<number>(0);
+  const [favoritesCount, setFavoritesCount] = useState<number>(0);
+  const [myRecipesCount, setMyRecipesCount] = useState<number>(0);
+
   const [weatherInfo, setWeatherInfo] = useState<{
     city: string;
     temperatureC: number;
@@ -89,25 +101,38 @@ function DashboardContent() {
   useEffect(() => {
     let active = true;
 
-    async function loadTodayData() {
+    async function loadDashboardData() {
       setLoading(true);
       try {
         const monday = mondayOf(todayStr);
-        const [planRes, nutRes, weatherRes] = await Promise.all([
-          fetch(`/api/v1/meal-plans?week=${monday}`),
-          fetch(`/api/v1/meal-plans/nutrition?week=${monday}`),
+        const [
+          planRes,
+          nutRes,
+          weatherRes,
+          pantryRes,
+          groceryRes,
+          favRes,
+          myRecRes,
+        ] = await Promise.all([
+          fetch(`/api/v1/meal-plans?week=${monday}`).catch(() => null),
+          fetch(`/api/v1/meal-plans/nutrition?week=${monday}`).catch(() => null),
           fetch("/api/v1/suggestions/weather").catch(() => null),
+          fetch("/api/v1/pantry").catch(() => null),
+          fetch(`/api/v1/grocery-list?week=${monday}`).catch(() => null),
+          fetch("/api/v1/favorites").catch(() => null),
+          fetch("/api/v1/my-recipes").catch(() => null),
         ]);
 
         if (!active) return;
 
-        if (planRes.ok) {
+        if (planRes && planRes.ok) {
           const planData = await planRes.json();
           const allItems: MealItem[] = planData.items ?? [];
-          setMeals(allItems.filter((item) => item.plan_date === todayStr));
+          setWeekMeals(allItems);
+          setTodayMeals(allItems.filter((item) => item.plan_date === todayStr));
         }
 
-        if (nutRes.ok) {
+        if (nutRes && nutRes.ok) {
           const nutData = await nutRes.json();
           setGoal(nutData.goal ?? null);
           const todayNut = nutData.days?.find((d: { date: string }) => d.date === todayStr);
@@ -120,6 +145,26 @@ function DashboardContent() {
               status: todayNut.status,
             });
           }
+        }
+
+        if (pantryRes && pantryRes.ok) {
+          const pData = await pantryRes.json();
+          setPantryCount(pData.items?.length ?? 0);
+        }
+
+        if (groceryRes && groceryRes.ok) {
+          const gData = await groceryRes.json();
+          setGroceryCount(gData.items?.length ?? 0);
+        }
+
+        if (favRes && favRes.ok) {
+          const fData = await favRes.json();
+          setFavoritesCount(fData.favorites?.length ?? 0);
+        }
+
+        if (myRecRes && myRecRes.ok) {
+          const mData = await myRecRes.json();
+          setMyRecipesCount(mData.recipes?.length ?? 0);
         }
 
         if (weatherRes && weatherRes.ok) {
@@ -140,7 +185,7 @@ function DashboardContent() {
       }
     }
 
-    loadTodayData();
+    loadDashboardData();
 
     return () => {
       active = false;
@@ -157,13 +202,13 @@ function DashboardContent() {
         );
       case "near":
         return (
-          <Badge variant="outline" className="border-green-500/50 bg-green-500/10 text-green-600 dark:text-green-400 font-medium">
+          <Badge variant="outline" className="border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium">
             Near goal
           </Badge>
         );
       case "over":
         return (
-          <Badge variant="outline" className="border-red-500/50 bg-red-500/10 text-red-600 dark:text-red-400 font-medium">
+          <Badge variant="outline" className="border-rose-500/50 bg-rose-500/10 text-rose-600 dark:text-rose-400 font-medium">
             Over goal
           </Badge>
         );
@@ -177,24 +222,50 @@ function DashboardContent() {
     }
   }
 
+  // 1. Weekly Meals Planned Completion (out of 28 slots)
+  const totalSlots = 28; // 7 days * 4 slots
+  const plannedSlotsCount = weekMeals.length;
+  const planCompletionPct = Math.min(100, Math.round((plannedSlotsCount / totalSlots) * 100));
+
+  // 2. Calorie Adherence
+  const currentCals = nutrition?.calories ?? 0;
+  const caloriePct = goal && goal > 0 ? Math.round((currentCals / goal) * 100) : 0;
+
+  // 3. Macro Balance Ratio (Protein: 4 kcal/g, Carbs: 4 kcal/g, Fat: 9 kcal/g)
+  const protGrams = nutrition?.protein ?? 0;
+  const carbGrams = nutrition?.carbs ?? 0;
+  const fatGrams = nutrition?.fat ?? 0;
+  const protCals = protGrams * 4;
+  const carbCals = carbGrams * 4;
+  const fatCals = fatGrams * 9;
+  const totalMacroCals = protCals + carbCals + fatCals || 1;
+  const protPct = Math.round((protCals / totalMacroCals) * 100);
+  const carbPct = Math.round((carbCals / totalMacroCals) * 100);
+  const fatPct = Math.max(0, 100 - protPct - carbPct);
+
+  // 4. Pantry & Shopping Coverage
+  const totalItemsRequired = pantryCount + groceryCount;
+  const pantryCoveragePct = totalItemsRequired > 0 ? Math.round((pantryCount / totalItemsRequired) * 100) : 100;
+
   return (
-    <main className="mx-auto max-w-5xl space-y-8 p-4 py-8 sm:p-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <main className="mx-auto max-w-6xl space-y-8 p-4 py-8 sm:p-6">
+      {/* Header and Quick Navigation */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Today&apos;s Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{dateFormatted || "Today's Overview"}</p>
+          <h1 className="text-3xl font-bold tracking-tight">Nutrition & Planning Dashboard</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{dateFormatted}</p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/planner">
-            <Button variant="outline" size="sm" className="gap-1.5">
+            <Button variant="outline" size="sm" className="gap-1.5 shadow-2xs">
               <Calendar className="size-4" />
-              <span>Full Weekly Plan</span>
+              <span>Weekly Planner</span>
             </Button>
           </Link>
           <Link href="/recipes">
-            <Button size="sm" className="gap-1.5">
+            <Button size="sm" className="gap-1.5 shadow-2xs">
               <Plus className="size-4" />
-              <span>Find Recipes</span>
+              <span>Explore Recipes</span>
             </Button>
           </Link>
         </div>
@@ -203,203 +274,359 @@ function DashboardContent() {
       {loading ? (
         <div className="flex min-h-[40vh] items-center justify-center p-8">
           <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-6 animate-spin" />
-            <span>Loading dashboard...</span>
+            <Loader2 className="size-6 animate-spin text-primary" />
+            <span>Loading analytics...</span>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <div className="space-y-6 md:col-span-1">
-            {/* Calorie & Nutrition Summary Card */}
-            <Card>
+        <div className="space-y-8">
+          {/* ================= 5 BASIC ANALYTICS CARDS ================= */}
+          <div>
+            <div className="flex items-center justify-between pb-3 mb-4 border-b">
+              <div>
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <TrendingUp className="size-5 text-primary" />
+                  <span>5 Core Analytics & Health Gauges</span>
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  High-level weekly planning adherence, nutritional balance, and inventory metrics.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {/* ANALYTIC 1: Weekly Meals Planned Completion */}
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">1. Plan Completion</span>
+                    <CalendarDays className="size-4 text-primary" />
+                  </div>
+                  <CardTitle className="text-2xl font-bold mt-1">
+                    {plannedSlotsCount} <span className="text-xs font-normal text-muted-foreground">/ {totalSlots} slots</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-1 space-y-2">
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div
+                      className="bg-primary h-full rounded-full transition-all duration-500"
+                      style={{ width: `${planCompletionPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{planCompletionPct}% scheduled</span>
+                    <Link href="/planner" className="text-primary hover:underline font-medium">
+                      Plan &rarr;
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* ANALYTIC 2: Daily Calorie Goal Adherence */}
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">2. Calorie Intake</span>
+                    <Flame className="size-4 text-orange-500" />
+                  </div>
+                  <CardTitle className="text-2xl font-bold mt-1">
+                    {currentCals}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {goal ? `/ ${goal} kcal` : "kcal"}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-1 space-y-2">
+                  <div className="flex items-center justify-between">
+                    {nutrition && renderStatusBadge(nutrition.status)}
+                    {goal && (
+                      <span className="text-xs font-mono text-muted-foreground">
+                        {caloriePct}%
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {goal ? `Target: ${goal} kcal daily` : "Set target in profile"}
+                  </p>
+                </CardContent>
+              </Card>
+
+              {/* ANALYTIC 3: Macronutrient Balance Distribution */}
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">3. Macro Balance</span>
+                    <PieChart className="size-4 text-blue-500" />
+                  </div>
+                  <CardTitle className="text-sm font-semibold mt-1 flex items-center justify-between">
+                    <span className="text-blue-600 dark:text-blue-400 font-mono">P:{protGrams}g</span>
+                    <span className="text-amber-600 dark:text-amber-400 font-mono">C:{carbGrams}g</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-mono">F:{fatGrams}g</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-1 space-y-2">
+                  {/* Segmented Macro Bar */}
+                  <div className="flex w-full h-2 rounded-full overflow-hidden bg-muted">
+                    <div className="bg-blue-500 h-full" style={{ width: `${protPct}%` }} title={`Protein: ${protPct}%`} />
+                    <div className="bg-amber-500 h-full" style={{ width: `${carbPct}%` }} title={`Carbs: ${carbPct}%`} />
+                    <div className="bg-emerald-500 h-full" style={{ width: `${fatPct}%` }} title={`Fat: ${fatPct}%`} />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono">
+                    <span>{protPct}% P</span>
+                    <span>{carbPct}% C</span>
+                    <span>{fatPct}% F</span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* ANALYTIC 4: Pantry Coverage & Stock */}
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">4. Pantry Coverage</span>
+                    <Package className="size-4 text-emerald-500" />
+                  </div>
+                  <CardTitle className="text-2xl font-bold mt-1">
+                    {pantryCount}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">staples stocked</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-1 space-y-2">
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                      style={{ width: `${pantryCoveragePct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{groceryCount} to buy</span>
+                    <Link href="/grocery" className="text-primary hover:underline font-medium">
+                      Grocery &rarr;
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* ANALYTIC 5: Recipe Portfolio (Favorites & Custom Recipes) */}
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">5. Repertoire</span>
+                    <Heart className="size-4 text-rose-500" />
+                  </div>
+                  <CardTitle className="text-2xl font-bold mt-1">
+                    {favoritesCount + myRecipesCount}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">saved recipes</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-1 space-y-1">
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      <Heart className="size-3 text-rose-500" /> Favorites
+                    </span>
+                    <span className="font-semibold">{favoritesCount}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      <ChefHat className="size-3 text-primary" /> Custom
+                    </span>
+                    <span className="font-semibold">{myRecipesCount}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* ================= SECOND ROW: TODAY'S SCHEDULE & WEATHER ================= */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Today's Meals Card */}
+            <Card className="lg:col-span-2 border-border/80">
               <CardHeader>
                 <CardTitle className="text-lg flex items-center justify-between">
                   <span className="flex items-center gap-2">
-                    <Flame className="size-5 text-orange-500" />
-                    <span>Today&apos;s Calories</span>
+                    <Utensils className="size-5 text-primary" />
+                    <span>Today&apos;s Meal Schedule</span>
                   </span>
-                  {nutrition && renderStatusBadge(nutrition.status)}
+                  <Badge variant="outline" className="text-xs">
+                    {todayMeals.length} planned today
+                  </Badge>
                 </CardTitle>
-                <CardDescription>Daily intake progress against goal</CardDescription>
+                <CardDescription>Meals scheduled for breakfast, lunch, dinner, and snack</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="rounded-xl border bg-muted/30 p-4 text-center">
-                  <p className="text-xs text-muted-foreground font-medium">TOTAL CONSUMED</p>
-                  <p className="text-3xl font-extrabold tracking-tight mt-1">
-                    {nutrition?.calories ?? 0}{" "}
-                    <span className="text-sm font-normal text-muted-foreground">kcal</span>
-                  </p>
-                  {goal ? (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Goal: <strong className="text-foreground">{goal} kcal</strong>
-                    </p>
-                  ) : (
-                    <div className="mt-3 pt-3 border-t text-xs">
-                      <p className="text-muted-foreground">No calorie goal configured.</p>
-                      <Link
-                        href="/profile"
-                        className="text-primary font-medium underline underline-offset-2 hover:text-primary/80 mt-1 inline-block"
-                      >
-                        Set daily calorie goal in Profile
-                      </Link>
+                {todayMeals.length === 0 ? (
+                  <div className="rounded-xl border border-dashed p-8 text-center space-y-3">
+                    <CalendarDays className="size-8 mx-auto text-muted-foreground" />
+                    <div>
+                      <h3 className="font-semibold text-sm">No meals scheduled for today</h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Add a meal to your planner or explore recipe ideas.
+                      </p>
                     </div>
-                  )}
-                </div>
+                    <Link href="/planner">
+                      <Button size="sm" variant="outline" className="gap-1.5">
+                        <Plus className="size-3.5" />
+                        <span>Add to Planner</span>
+                      </Button>
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {SLOTS.map(({ value: slotKey, label: slotLabel }) => {
+                      const slotMeals = todayMeals.filter((m) => m.slot === slotKey);
 
-                {/* Macros Breakdown */}
-                <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="rounded-lg border bg-card p-2">
-                    <span className="text-muted-foreground">Protein</span>
-                    <p className="font-bold text-sm mt-0.5">{nutrition?.protein ?? 0}g</p>
+                      return (
+                        <div
+                          key={slotKey}
+                          className="rounded-lg border bg-card p-3 space-y-2 flex flex-col justify-between"
+                        >
+                          <div className="flex items-center justify-between border-b pb-1.5">
+                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                              {slotLabel}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              {slotMeals.length} planned
+                            </span>
+                          </div>
+
+                          {slotMeals.length === 0 ? (
+                            <p className="text-xs text-muted-foreground/60 italic py-1">Nothing scheduled</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {slotMeals.map((meal) => (
+                                <div
+                                  key={meal.id}
+                                  className="flex items-center justify-between text-xs rounded bg-muted/40 p-2"
+                                >
+                                  <Link
+                                    href={`/recipes/${meal.recipe_id}`}
+                                    className="font-medium hover:underline truncate max-w-[200px]"
+                                  >
+                                    {meal.recipe_title}
+                                  </Link>
+                                  <span className="text-[10px] text-muted-foreground shrink-0 font-mono ml-1">
+                                    {meal.servings}x
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="rounded-lg border bg-card p-2">
-                    <span className="text-muted-foreground">Carbs</span>
-                    <p className="font-bold text-sm mt-0.5">{nutrition?.carbs ?? 0}g</p>
-                  </div>
-                  <div className="rounded-lg border bg-card p-2">
-                    <span className="text-muted-foreground">Fat</span>
-                    <p className="font-bold text-sm mt-0.5">{nutrition?.fat ?? 0}g</p>
-                  </div>
-                </div>
+                )}
               </CardContent>
-              <CardFooter className="border-t pt-4">
-                <Link href="/profile" className="text-xs text-muted-foreground hover:underline">
-                  Adjust daily calorie target &rarr;
+              <CardFooter className="border-t pt-4 flex justify-between items-center text-xs">
+                <Link href="/grocery" className="text-primary hover:underline flex items-center gap-1 font-medium">
+                  <span>View weekly grocery list</span>
+                  <ArrowRight className="size-3" />
+                </Link>
+                <Link href="/planner" className="text-muted-foreground hover:underline flex items-center gap-1">
+                  <Calendar className="size-3" />
+                  <span>Open weekly planner</span>
                 </Link>
               </CardFooter>
             </Card>
 
             {/* Weather & Suggestions Card */}
-            {weatherInfo && (
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <CloudSun className="size-4 text-amber-500" />
-                      <span>Weather & Food</span>
-                    </span>
-                    <Badge variant="secondary" className="text-xs font-normal">
-                      {weatherInfo.city}
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <div className="flex items-center justify-between text-muted-foreground text-xs">
-                    <span className="flex items-center gap-1">
-                      <Thermometer className="size-3.5 text-red-500" />
-                      {weatherInfo.temperatureC}°C
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <CloudRain className="size-3.5 text-blue-500" />
-                      {weatherInfo.rainChancePercent}% rain
-                    </span>
-                  </div>
-                  <p className="text-xs">
-                    Suggested today: <strong className="text-foreground">{weatherInfo.category}</strong> recipes
-                  </p>
-                </CardContent>
-                <CardFooter className="pt-0">
-                  <Link
-                    href="/suggestions"
-                    className="text-xs text-primary hover:underline flex items-center gap-1 w-full justify-end"
-                  >
-                    <span>View suggestions</span>
-                    <ArrowRight className="size-3" />
-                  </Link>
-                </CardFooter>
-              </Card>
-            )}
-          </div>
-
-          {/* Today's Meals Card */}
-          <Card className="md:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <Utensils className="size-5 text-primary" />
-                  <span>Scheduled Meals</span>
-                </span>
-                <span className="text-xs font-normal text-muted-foreground">
-                  {meals.length} {meals.length === 1 ? "meal" : "meals"} planned today
-                </span>
-              </CardTitle>
-              <CardDescription>Meals scheduled for breakfast, lunch, dinner, and snack</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {meals.length === 0 ? (
-                <div className="rounded-xl border border-dashed p-8 text-center space-y-3">
-                  <CalendarDays className="size-8 mx-auto text-muted-foreground" />
-                  <div>
-                    <h3 className="font-semibold text-sm">No meals scheduled for today</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Add a meal to your planner or explore new recipe suggestions.
+            <div className="space-y-6">
+              {weatherInfo ? (
+                <Card className="border-border/80">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center justify-between">
+                      <span className="flex items-center gap-2">
+                        <CloudSun className="size-4 text-amber-500" />
+                        <span>Weather & Pairing</span>
+                      </span>
+                      <Badge variant="secondary" className="text-xs font-normal">
+                        {weatherInfo.city}
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription>Real-time climate-informed meal pairing</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <div className="flex items-center justify-between text-muted-foreground text-xs p-2.5 rounded-lg bg-muted/30 border">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <Thermometer className="size-3.5 text-rose-500" />
+                        {weatherInfo.temperatureC}°C
+                      </span>
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <CloudRain className="size-3.5 text-blue-500" />
+                        {weatherInfo.rainChancePercent}% rain chance
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Suggested style today:{" "}
+                      <strong className="text-foreground capitalize">{weatherInfo.category}</strong> recipes
                     </p>
-                  </div>
-                  <Link href="/planner">
-                    <Button size="sm" variant="outline" className="gap-1.5">
-                      <Plus className="size-3.5" />
-                      <span>Add to Planner</span>
+                  </CardContent>
+                  <CardFooter className="border-t pt-3">
+                    <Link
+                      href="/suggestions"
+                      className="text-xs text-primary hover:underline flex items-center gap-1 w-full justify-end font-medium"
+                    >
+                      <span>Explore weather suggestions</span>
+                      <ArrowRight className="size-3" />
+                    </Link>
+                  </CardFooter>
+                </Card>
+              ) : (
+                <Card className="border-border/80">
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Sparkles className="size-4 text-amber-500" />
+                      <span>Smart Suggestions</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground space-y-2">
+                    <p>Get personalized recommendations based on ingredients currently in your pantry.</p>
+                  </CardContent>
+                  <CardFooter className="border-t pt-3">
+                    <Link href="/suggestions" className="text-xs text-primary hover:underline font-medium">
+                      View suggestions &rarr;
+                    </Link>
+                  </CardFooter>
+                </Card>
+              )}
+
+              {/* Quick Actions Card */}
+              <Card className="border-border/80 bg-muted/20">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <Link href="/my-recipes" className="block">
+                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
+                      <span className="flex items-center gap-1.5">
+                        <ChefHat className="size-3.5 text-primary" />
+                        <span>Create Custom Recipe</span>
+                      </span>
+                      <ArrowRight className="size-3" />
                     </Button>
                   </Link>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {SLOTS.map(({ value: slotKey, label: slotLabel }) => {
-                    const slotMeals = meals.filter((m) => m.slot === slotKey);
-
-                    return (
-                      <div
-                        key={slotKey}
-                        className="rounded-lg border bg-card p-3 space-y-2 flex flex-col justify-between"
-                      >
-                        <div className="flex items-center justify-between border-b pb-1.5">
-                          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                            {slotLabel}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">
-                            {slotMeals.length} planned
-                          </span>
-                        </div>
-
-                        {slotMeals.length === 0 ? (
-                          <p className="text-xs text-muted-foreground/60 italic py-1">Nothing scheduled</p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {slotMeals.map((meal) => (
-                              <div
-                                key={meal.id}
-                                className="flex items-center justify-between text-xs rounded bg-muted/40 p-1.5"
-                              >
-                                <Link
-                                  href={`/recipes/${meal.recipe_id}`}
-                                  className="font-medium hover:underline truncate max-w-[180px]"
-                                >
-                                  {meal.recipe_title}
-                                </Link>
-                                <span className="text-[10px] text-muted-foreground shrink-0 ml-1">
-                                  {meal.servings}x
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-            <CardFooter className="border-t pt-4 flex justify-between items-center text-xs">
-              <Link href="/grocery" className="text-primary hover:underline flex items-center gap-1">
-                <span>View weekly grocery list</span>
-                <ArrowRight className="size-3" />
-              </Link>
-              <Link href="/suggestions" className="text-muted-foreground hover:underline flex items-center gap-1">
-                <Sparkles className="size-3 text-amber-500" />
-                <span>Weather suggestions</span>
-              </Link>
-            </CardFooter>
-          </Card>
+                  <Link href="/pantry" className="block">
+                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
+                      <span className="flex items-center gap-1.5">
+                        <Package className="size-3.5 text-emerald-500" />
+                        <span>Manage Pantry Stock</span>
+                      </span>
+                      <ArrowRight className="size-3" />
+                    </Button>
+                  </Link>
+                  <Link href="/profile" className="block">
+                    <Button variant="outline" size="sm" className="w-full justify-between text-xs h-8">
+                      <span className="flex items-center gap-1.5">
+                        <Target className="size-3.5 text-orange-500" />
+                        <span>Set Daily Calorie Target</span>
+                      </span>
+                      <ArrowRight className="size-3" />
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </div>
       )}
     </main>
@@ -410,9 +637,9 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex min-h-[60vh] max-w-5xl items-center justify-center p-6">
+        <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center p-6">
           <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-6 animate-spin" />
+            <Loader2 className="size-6 animate-spin text-primary" />
             <span>Loading dashboard...</span>
           </div>
         </main>

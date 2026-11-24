@@ -3,6 +3,7 @@ import { errorResponse, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { mondayOf } from "@/lib/dates";
 import { buildGroceryList } from "@/lib/grocery";
+import { getRecipe } from "@/lib/recipes";
 
 // GET /api/v1/grocery-list?week= (Member, FR-10)
 export async function GET(req: NextRequest) {
@@ -35,14 +36,14 @@ export async function GET(req: NextRequest) {
     if (planErr) return handleError(planErr);
 
     if (!plan) {
-      return NextResponse.json({ weekStart, items: [] });
+      return NextResponse.json({ weekStart, items: [], recipes: [] });
     }
 
     // 2. Fetch plan items, pantry items, and saved grocery checks in parallel
     const [itemsRes, pantryRes, checksRes] = await Promise.all([
       supabase
         .from("meal_plan_items")
-        .select("recipe_id, servings")
+        .select("recipe_id, servings, plan_date, slot")
         .eq("plan_id", plan.id),
       supabase
         .from("pantry_items")
@@ -80,8 +81,47 @@ export async function GET(req: NextRequest) {
       checked: checksMap.get(item.key) ?? false,
     }));
 
-    return NextResponse.json({ weekStart, items });
+    // 5. Build list of planned recipes with images and ingredients for "Group by Recipe" view
+    const recipeMap = new Map<
+      string,
+      {
+        recipeId: string;
+        title: string;
+        image: string | null;
+        servings: number;
+        planDate?: string;
+        slot?: string;
+        ingredients: Array<{ name: string; measure: string }>;
+      }
+    >();
+
+    for (const item of planItems) {
+      if (!recipeMap.has(item.recipe_id)) {
+        const fullRecipe = await getRecipe(item.recipe_id, { userId: user.id, db: supabase });
+        if (fullRecipe) {
+          recipeMap.set(item.recipe_id, {
+            recipeId: fullRecipe.id,
+            title: fullRecipe.title,
+            image: fullRecipe.image,
+            servings: item.servings,
+            planDate: item.plan_date,
+            slot: item.slot,
+            ingredients: fullRecipe.ingredients.map((ing) => ({
+              name: ing.name,
+              measure: ing.measure,
+            })),
+          });
+        }
+      }
+    }
+
+    return NextResponse.json({
+      weekStart,
+      items,
+      recipes: Array.from(recipeMap.values()),
+    });
   } catch (e) {
     return handleError(e);
   }
 }
+

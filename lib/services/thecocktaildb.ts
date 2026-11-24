@@ -4,9 +4,23 @@ import { fetchJson } from "@/lib/http";
 // Same style as TheMealDB. "1" is the free test key; check the provider's terms before public release.
 const BASE = `https://www.thecocktaildb.com/api/json/v1/${process.env.THECOCKTAILDB_API_KEY ?? "1"}`;
 
-export type DrinkSummary = { id: string; name: string; image: string | null };
+export type DrinkSummary = {
+  id: string;
+  name: string;
+  image: string | null;
+  category?: string | null;
+  glass?: string | null;
+  instructions?: string | null;
+};
 
-type RawDrink = { idDrink: string; strDrink: string; strDrinkThumb: string | null };
+type RawDrink = {
+  idDrink: string;
+  strDrink: string;
+  strDrinkThumb: string | null;
+  strCategory?: string | null;
+  strGlass?: string | null;
+  strInstructions?: string | null;
+};
 
 // Every non-alcoholic drink (the route caches this list for 24 hours).
 export async function listNonAlcoholic(): Promise<DrinkSummary[]> {
@@ -16,6 +30,40 @@ export async function listNonAlcoholic(): Promise<DrinkSummary[]> {
     name: d.strDrink,
     image: d.strDrinkThumb ?? null,
   }));
+}
+
+// Search drinks by keyword from TheCocktailDB
+export async function searchDrinks(query: string): Promise<DrinkSummary[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return listNonAlcoholic();
+  const data = await fetchJson<{ drinks: RawDrink[] | null }>(
+    `${BASE}/search.php?s=${encodeURIComponent(trimmed)}`
+  );
+  return (data.drinks ?? []).map((d) => ({
+    id: d.idDrink,
+    name: d.strDrink,
+    image: d.strDrinkThumb ?? null,
+    category: d.strCategory ?? null,
+    glass: d.strGlass ?? null,
+    instructions: d.strInstructions ?? null,
+  }));
+}
+
+// Look up drink details by ID
+export async function getDrinkById(id: string): Promise<DrinkSummary | null> {
+  const data = await fetchJson<{ drinks: RawDrink[] | null }>(
+    `${BASE}/lookup.php?i=${encodeURIComponent(id)}`
+  );
+  const d = data.drinks?.[0];
+  if (!d) return null;
+  return {
+    id: d.idDrink,
+    name: d.strDrink,
+    image: d.strDrinkThumb ?? null,
+    category: d.strCategory ?? null,
+    glass: d.strGlass ?? null,
+    instructions: d.strInstructions ?? null,
+  };
 }
 
 // Pick the same few drinks for the same seed (for example a recipe id), so the page does not flicker.
