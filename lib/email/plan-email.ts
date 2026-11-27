@@ -1,5 +1,7 @@
 // Builds the "Email me this plan" and Sunday weekly digest message (FR-12, FR-16).
 // Uses table-based layout and inline CSS for maximum Gmail / Outlook / Apple Mail compatibility.
+import { getSiteUrl, isLocalhostUrl } from "@/lib/site-url";
+
 export type PlanItem = { date: string; slot: string; title: string; servings: number };
 export type GroceryLine = { name: string; quantity: string };
 
@@ -41,7 +43,8 @@ export function buildPlanEmail(input: {
   items: PlanItem[];
   groceries: GroceryLine[];
 }): { subject: string; html: string } {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  const rawSiteUrl = getSiteUrl();
+  const siteUrl = isLocalhostUrl(rawSiteUrl) && process.env.NODE_ENV === "production" ? "" : rawSiteUrl;
   const recipientName = esc(input.name || "there");
   const weekStart = esc(input.weekStart);
 

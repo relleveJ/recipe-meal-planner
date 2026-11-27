@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { SiteNav } from "@/components/site-nav";
+import { AuthRedirectHandler } from "@/components/auth-redirect-handler";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <Suspense>
             <SiteNav />
+            <AuthRedirectHandler />
           </Suspense>
           <div className="flex-1">{children}</div>
           <Toaster />

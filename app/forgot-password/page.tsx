@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   Card,
@@ -15,11 +16,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, Info, Mail, ArrowRight } from "lucide-react";
+import { Loader2, ArrowLeft, Info, Mail, ArrowRight, AlertCircle } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 
 // FR-01: request a reset link. The same message is shown whether or not the email exists (NFR-07).
-export default function ForgotPasswordPage() {
+function ForgotPasswordCard() {
+  const searchParams = useSearchParams();
+  const authError = searchParams.get("auth_error") ?? "";
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -27,24 +30,42 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get("email")).trim();
     setLoading(true);
-    const { error } = await createClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setLoading(false);
-    setMessage(
-      error?.status === 429
-        ? "Too many requests. Please wait a few minutes and try again."
-        : "If that email is registered, a reset link has been sent. The link works once and expires in 1 hour."
-    );
+    setMessage("");
+
+    try {
+      const res = await fetch("/api/v1/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json();
+
+      if (json.fallback) {
+        const { error } = await createClient().auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+        });
+        setLoading(false);
+        return setMessage(
+          error?.status === 429
+            ? "Too many requests. Please wait a few minutes and try again."
+            : "If that email is registered, a reset link has been sent. The link works once and expires in 1 hour.",
+        );
+      }
+
+      setLoading(false);
+      setMessage(
+        json.message ||
+          "If that email is registered, a reset link has been sent. The link works once and expires in 1 hour.",
+      );
+    } catch {
+      setLoading(false);
+      setMessage(
+        "If that email is registered, a reset link has been sent. The link works once and expires in 1 hour.",
+      );
+    }
   }
 
   return (
-    <AuthShell
-      badgeText="Account Recovery"
-      headline="Recover access to"
-      accentText="your meal planner."
-      subtitle="We'll send a secure, single-use reset link valid for 1 hour directly to your registered email address."
-    >
       <Card className="w-full rounded-2xl border-border/80 shadow-lg bg-card/95 backdrop-blur-xs">
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-2xl font-bold tracking-tight">Forgot password</CardTitle>
@@ -55,6 +76,16 @@ export default function ForgotPasswordPage() {
 
         <form onSubmit={onSubmit}>
           <CardContent className="space-y-4">
+            {authError && !message && (
+              <div
+                className="flex items-start gap-2 rounded-lg p-3 text-xs bg-destructive/10 text-destructive border border-destructive/20 animate-in fade-in duration-200"
+                role="alert"
+              >
+                <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                <span>{authError}</span>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="forgot-email" className="text-xs font-semibold">
                 Email address
@@ -110,6 +141,20 @@ export default function ForgotPasswordPage() {
           </CardFooter>
         </form>
       </Card>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <AuthShell
+      badgeText="Account Recovery"
+      headline="Recover access to"
+      accentText="your meal planner."
+      subtitle="We'll send a secure, single-use reset link valid for 1 hour directly to your registered email address."
+    >
+      <Suspense>
+        <ForgotPasswordCard />
+      </Suspense>
     </AuthShell>
   );
 }

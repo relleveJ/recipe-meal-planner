@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   Card,
@@ -21,11 +21,15 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/auth-shell";
 
 // FR-01: sign in with email and password.
-export default function LoginPage() {
+function LoginFormCard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const authError = searchParams.get("auth_error") ?? "";
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const displayedMessage = message || authError;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -55,12 +59,6 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell
-      badgeText="Welcome Back"
-      headline="Pick up right where"
-      accentText="your kitchen plan left off."
-      subtitle="Sign in to view today's scheduled meals, check off your grocery list, and track your nutrition targets."
-    >
       <Card className="w-full rounded-2xl border-border/80 shadow-lg bg-card/95 backdrop-blur-xs">
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-2xl font-bold tracking-tight">Sign in</CardTitle>
@@ -123,13 +121,13 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {message && (
+            {displayedMessage && (
               <div
                 className="flex items-start gap-2 rounded-lg p-3 text-xs bg-destructive/10 text-destructive border border-destructive/20 animate-in fade-in duration-200"
                 role="alert"
               >
                 <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                <span>{message}</span>
+                <span>{displayedMessage}</span>
               </div>
             )}
           </CardContent>
@@ -160,6 +158,20 @@ export default function LoginPage() {
           </CardFooter>
         </form>
       </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <AuthShell
+      badgeText="Welcome Back"
+      headline="Pick up right where"
+      accentText="your kitchen plan left off."
+      subtitle="Sign in to view today's scheduled meals, check off your grocery list, and track your nutrition targets."
+    >
+      <Suspense>
+        <LoginFormCard />
+      </Suspense>
     </AuthShell>
   );
 }

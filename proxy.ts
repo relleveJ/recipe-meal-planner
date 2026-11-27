@@ -16,6 +16,21 @@ const PROTECTED = [
 ];
 
 export async function proxy(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+
+  // Forward Supabase auth redirects that land on "/" (?code=..., ?token_hash=..., ?error=...)
+  if (
+    pathname === "/" &&
+    (searchParams.has("code") ||
+      searchParams.has("token_hash") ||
+      searchParams.has("error") ||
+      searchParams.has("error_code"))
+  ) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = "/auth/callback";
+    return NextResponse.redirect(callbackUrl);
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -43,8 +58,6 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const { pathname } = request.nextUrl;
 
   // Redirect signed-out visitors away from protected routes.
   if (!user && PROTECTED.some((p) => pathname.startsWith(p))) {

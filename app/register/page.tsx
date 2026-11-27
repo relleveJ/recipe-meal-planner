@@ -69,23 +69,53 @@ export default function RegisterPage() {
 
     setLoading(true);
     setMessage(null);
-    const { error } = await createClient().auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName, consent: "true" },
-        emailRedirectTo: `${window.location.origin}/login`,
-      },
-    });
-    setLoading(false);
 
-    if (error) {
-      setMessage({ type: "error", text: error.message });
-    } else {
+    try {
+      const res = await fetch("/api/v1/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName, email, password, consent: true }),
+      });
+      const json = await res.json();
+
+      if (json.fallback) {
+        const { error } = await createClient().auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: fullName, consent: "true" },
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          },
+        });
+        setLoading(false);
+        if (error) {
+          return setMessage({ type: "error", text: error.message });
+        }
+        toast.success("Verification email sent! Please check your inbox.");
+        return setMessage({
+          type: "success",
+          text: "Account created! Check your email and click the confirmation link to activate your account.",
+        });
+      }
+
+      setLoading(false);
+      if (!res.ok) {
+        return setMessage({
+          type: "error",
+          text: json.error?.message || "Could not create account. Please try again.",
+        });
+      }
+
+      toast.success("Verification email sent! Please check your inbox.");
       setMessage({
         type: "success",
-        text: "Account created! Check your email and click the confirmation link, then sign in.",
+        text:
+          json.message ||
+          "Account created! Check your email and click the confirmation link to activate your account.",
       });
+    } catch {
+      setLoading(false);
+      setMessage({ type: "error", text: "Network error while registering. Please try again." });
     }
   }
 

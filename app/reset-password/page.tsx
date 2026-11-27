@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   Card,
@@ -29,8 +29,11 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/auth-shell";
 
 // FR-01: the reset link in the email opens this page with a temporary session.
-export default function ResetPasswordPage() {
+function ResetPasswordCard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const authError = searchParams.get("auth_error") ?? "";
+  const code = searchParams.get("code");
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -38,14 +41,27 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.auth.getSession().then(({ data }) => {
+
+    async function initSession() {
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!error) {
+          setReady(true);
+          router.replace("/reset-password");
+          return;
+        }
+      }
+      const { data } = await supabase.auth.getSession();
       if (data.session) setReady(true);
-    });
+    }
+
+    initSession();
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY" || session) setReady(true);
     });
     return () => sub.subscription.unsubscribe();
-  }, []);
+  }, [code, router]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -74,12 +90,6 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell
-      badgeText="Security Update"
-      headline="Choose a fresh"
-      accentText="password for your account."
-      subtitle="Use at least 8 characters to keep your saved meal plans, pantry items, and nutrition history secure."
-    >
       <Card className="w-full rounded-2xl border-border/80 shadow-lg bg-card/95 backdrop-blur-xs">
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-2xl font-bold tracking-tight">Set new password</CardTitle>
@@ -93,8 +103,8 @@ export default function ResetPasswordPage() {
             <div className="flex items-start gap-2.5 rounded-lg p-3.5 text-xs bg-muted/60 text-muted-foreground border">
               <AlertCircle className="size-4 shrink-0 mt-0.5 text-amber-500" />
               <span className="leading-relaxed">
-                Please open this page from the link in your reset email (in the same browser). If the
-                link has expired, request a new one on the Forgot password page.
+                {authError ||
+                  "Please open this page from the link in your reset email. If the link has expired or already been used, request a new one on the Forgot password page."}
               </span>
             </div>
             <div className="pt-1">
@@ -184,6 +194,20 @@ export default function ResetPasswordPage() {
           </form>
         )}
       </Card>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <AuthShell
+      badgeText="Security Update"
+      headline="Choose a fresh"
+      accentText="password for your account."
+      subtitle="Use at least 8 characters to keep your saved meal plans, pantry items, and nutrition history secure."
+    >
+      <Suspense>
+        <ResetPasswordCard />
+      </Suspense>
     </AuthShell>
   );
 }
