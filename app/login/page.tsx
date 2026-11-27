@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   Card,
@@ -17,14 +17,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertCircle, Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
-import { toast } from "sonner";
 import { AuthShell } from "@/components/auth-shell";
+
+function getSafeNextPath(rawNext: string | null): string {
+  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+    return "/dashboard";
+  }
+  if (rawNext.startsWith("/login") || rawNext.startsWith("/register")) {
+    return "/dashboard";
+  }
+  return rawNext;
+}
 
 // FR-01: sign in with email and password.
 function LoginFormCard() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const authError = searchParams.get("auth_error") ?? "";
+  const nextPath = getSafeNextPath(searchParams.get("next"));
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -39,23 +48,31 @@ function LoginFormCard() {
 
     setLoading(true);
     setMessage("");
-    const { error } = await createClient().auth.signInWithPassword({
-      email,
-      password,
-    });
-    setLoading(false);
+    try {
+      const { error } = await createClient().auth.signInWithPassword({
+        email,
+        password,
+      });
 
-    if (error) {
-      if (
-        (error as { code?: string }).code === "user_banned" ||
-        error.message.toLowerCase().includes("banned")
-      ) {
-        return setMessage("This account is deactivated. Please contact the admin.");
+      if (error) {
+        setLoading(false);
+        if (
+          (error as { code?: string }).code === "user_banned" ||
+          error.message.toLowerCase().includes("banned")
+        ) {
+          return setMessage("This account is deactivated. Please contact the admin.");
+        }
+        return setMessage(error.message);
       }
-      return setMessage(error.message);
+
+      const target = new URL(nextPath, window.location.origin);
+      target.searchParams.set("signed_in", "1");
+      // Hard navigation ensures cookies are sent cleanly and bypasses any stale signed-out router prefetch cache.
+      window.location.assign(target.pathname + target.search);
+    } catch {
+      setLoading(false);
+      setMessage("Unable to sign in right now. Please check your connection and try again.");
     }
-    toast.success("Signed in successfully. Welcome back!");
-    router.push("/dashboard");
   }
 
   return (

@@ -68,6 +68,20 @@ export function AuthRedirectHandler() {
       return;
     }
 
+    const signedIn = searchParams.get("signed_in");
+    if (signedIn === "1") {
+      const key = `signed_in:${pathname}`;
+      if (handledKeyRef.current !== key) {
+        handledKeyRef.current = key;
+        toast.success("Signed in successfully. Welcome back!");
+      }
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("signed_in");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+      return;
+    }
+
     const authError = searchParams.get("auth_error");
     if (authError && pathname !== "/login" && pathname !== "/forgot-password" && pathname !== "/reset-password") {
       const key = `err:${authError}`;

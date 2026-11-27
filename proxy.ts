@@ -62,8 +62,31 @@ export async function proxy(request: NextRequest) {
   // Redirect signed-out visitors away from protected routes.
   if (!user && PROTECTED.some((p) => pathname.startsWith(p))) {
     const url = request.nextUrl.clone();
+    const intendedPath = pathname + request.nextUrl.search;
     url.pathname = "/login";
-    return NextResponse.redirect(url);
+    url.search = "";
+    url.searchParams.set("next", intendedPath);
+    const redirectRes = NextResponse.redirect(url);
+    redirectRes.headers.set("Cache-Control", "no-store");
+    supabaseResponse.cookies.getAll().forEach((c) => redirectRes.cookies.set(c));
+    return redirectRes;
+  }
+
+  // Redirect already-signed-in users away from /login or /register to their destination.
+  if (
+    user &&
+    (pathname === "/login" || pathname === "/register") &&
+    !searchParams.has("auth_error")
+  ) {
+    const rawNext = searchParams.get("next");
+    const safeNext =
+      rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login") && !rawNext.startsWith("/register")
+        ? rawNext
+        : "/dashboard";
+    const redirectRes = NextResponse.redirect(new URL(safeNext, request.url));
+    redirectRes.headers.set("Cache-Control", "no-store");
+    supabaseResponse.cookies.getAll().forEach((c) => redirectRes.cookies.set(c));
+    return redirectRes;
   }
 
   // Block non-admin or deactivated users from accessing /admin pages on the server.
@@ -77,7 +100,11 @@ export async function proxy(request: NextRequest) {
     if (profile?.role !== "admin" || profile?.is_active === false) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
-      return NextResponse.redirect(url);
+      url.search = "";
+      const redirectRes = NextResponse.redirect(url);
+      redirectRes.headers.set("Cache-Control", "no-store");
+      supabaseResponse.cookies.getAll().forEach((c) => redirectRes.cookies.set(c));
+      return redirectRes;
     }
   }
 

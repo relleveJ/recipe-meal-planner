@@ -90,6 +90,7 @@ export function SiteNav() {
       setMenuOpen(false);
       toast.success("You have been signed out.");
       router.push("/");
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to sign out.");
     } finally {
@@ -133,6 +134,7 @@ export function SiteNav() {
               <Link
                 key={href}
                 href={href}
+                prefetch={user ? undefined : false}
                 className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-all duration-200 ${
                   isActive
                     ? "bg-primary/10 text-primary font-semibold shadow-2xs border border-primary/20"
@@ -207,6 +209,7 @@ export function SiteNav() {
                 <Link
                   key={href}
                   href={href}
+                  prefetch={user ? undefined : false}
                   onClick={() => setMenuOpen(false)}
                   className={`rounded-md px-3 py-2 text-sm transition-colors flex items-center justify-between ${
                     isActive
