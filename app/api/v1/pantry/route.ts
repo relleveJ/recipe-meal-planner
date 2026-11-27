@@ -6,6 +6,12 @@ import { requireUser } from "@/lib/auth";
 const addPantrySchema = z.object({
   name: z.string().trim().min(1, "Name must be at least 1 character").max(100, "Name cannot exceed 100 characters"),
   quantity: z.string().trim().max(50, "Quantity cannot exceed 50 characters").nullable().optional(),
+  barcode: z
+    .string()
+    .trim()
+    .regex(/^\d{8,14}$/, "Barcode must be between 8 and 14 digits")
+    .nullable()
+    .optional(),
 });
 
 // GET /api/v1/pantry (Member, FR-11)
@@ -14,6 +20,7 @@ export async function GET() {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view pantry items");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   try {
@@ -36,6 +43,7 @@ export async function POST(req: NextRequest) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to add pantry items");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   let body: unknown;
@@ -50,7 +58,7 @@ export async function POST(req: NextRequest) {
     return errorResponse(400, "BAD_REQUEST", parsed.error.issues[0]?.message || "Invalid input");
   }
 
-  const { name, quantity } = parsed.data;
+  const { name, quantity, barcode } = parsed.data;
 
   try {
     const { data, error } = await supabase
@@ -59,6 +67,7 @@ export async function POST(req: NextRequest) {
         user_id: user.id,
         name,
         quantity: quantity ?? null,
+        barcode: barcode ?? null,
       })
       .select("id, name, quantity, barcode, created_at")
       .single();

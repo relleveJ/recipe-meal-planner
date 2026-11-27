@@ -12,6 +12,7 @@ export async function GET() {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view weather suggestions");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   try {

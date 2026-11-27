@@ -27,6 +27,7 @@ import {
 import type { Weather } from "@/lib/services/openmeteo";
 import type { RecipeSummary } from "@/lib/services/themealdb";
 import type { DrinkSummary } from "@/lib/services/thecocktaildb";
+import { DrinkDetailDialog, useDrinkDetail } from "@/components/drink-detail-dialog";
 
 const DEFAULT_CATEGORIES = [
   "Chicken",
@@ -63,6 +64,12 @@ function SuggestionsContent() {
     pantryCount: number;
   } | null>(null);
   const [pantryLoading, setPantryLoading] = useState(true);
+  const {
+    viewingDrink,
+    loading: drinkDetailLoading,
+    openDrink,
+    closeDrink,
+  } = useDrinkDetail();
 
   useEffect(() => {
     // 1. Fetch weather suggestions (FR-12)
@@ -173,7 +180,7 @@ function SuggestionsContent() {
             <h3 className="text-sm font-semibold">Recommended Meals</h3>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {weatherData.recipes.map((item) => (
-                <Card key={item.id} className="overflow-hidden flex flex-col group">
+                <Card key={item.id} className="overflow-hidden flex flex-col group transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-primary/30">
                   {item.image ? (
                     <div className="relative aspect-video w-full overflow-hidden bg-muted">
                       <Image
@@ -181,7 +188,7 @@ function SuggestionsContent() {
                         alt={item.title}
                         fill
                         sizes="(max-width: 640px) 50vw, 25vw"
-                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                         unoptimized
                       />
                     </div>
@@ -296,7 +303,7 @@ function SuggestionsContent() {
                   <Link
                     key={recipe.id}
                     href={`/recipes/${recipe.id}`}
-                    className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-2xs hover:border-primary/50 transition-colors"
+                    className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-primary/50"
                   >
                     {recipe.image && (
                       <div className="relative aspect-video w-full overflow-hidden bg-muted">
@@ -305,7 +312,7 @@ function SuggestionsContent() {
                           alt={recipe.title}
                           fill
                           sizes="(max-width: 768px) 100vw, 33vw"
-                          className="object-cover group-hover:scale-105 transition-transform duration-200"
+                          className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                           unoptimized
                         />
                       </div>
@@ -345,9 +352,11 @@ function SuggestionsContent() {
           <CardContent>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {drinks.map((drink) => (
-                <div
+                <button
                   key={drink.id}
-                  className="flex items-center gap-3 rounded-lg border bg-card p-3 shadow-2xs"
+                  type="button"
+                  onClick={() => openDrink(drink)}
+                  className="group flex items-center gap-3 rounded-lg border bg-card p-3 text-left shadow-2xs cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/40 hover:bg-muted/30"
                 >
                   {drink.image && (
                     <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
@@ -356,18 +365,26 @@ function SuggestionsContent() {
                         alt={drink.name}
                         fill
                         sizes="56px"
-                        className="object-cover"
+                        className="object-cover transition-transform duration-300 group-hover:scale-105"
                         unoptimized
                       />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{drink.name}</p>
-                    <Badge variant="secondary" className="mt-1 text-[10px] font-normal">
-                      Non-Alcoholic
-                    </Badge>
+                    <p className="truncate text-sm font-semibold transition-colors group-hover:text-primary">
+                      {drink.name}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <Badge variant="secondary" className="text-[10px] font-normal">
+                        Non-Alcoholic
+                      </Badge>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                        <span>View Prep</span>
+                        <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </CardContent>
@@ -376,6 +393,12 @@ function SuggestionsContent() {
           </CardFooter>
         </Card>
       )}
+
+      <DrinkDetailDialog
+        drink={viewingDrink}
+        loading={drinkDetailLoading}
+        onClose={closeDrink}
+      />
     </main>
   );
 }

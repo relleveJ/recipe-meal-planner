@@ -64,7 +64,7 @@ export async function GET() {
   try {
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
+      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role, is_active")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -81,6 +81,7 @@ export async function GET() {
         allergens: profile?.allergens ?? [],
         weekly_email: profile?.weekly_email ?? false,
         role: profile?.role ?? "member",
+        is_active: profile?.is_active ?? true,
       },
       email: user.email ?? "",
     });
@@ -123,7 +124,7 @@ export async function PATCH(req: NextRequest) {
       .from("profiles")
       .update(updates)
       .eq("id", user.id)
-      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
+      .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role, is_active")
       .maybeSingle();
 
     if (!data && !error) {
@@ -131,7 +132,7 @@ export async function PATCH(req: NextRequest) {
       const { data: inserted, error: insertErr } = await supabase
         .from("profiles")
         .insert({ id: user.id, ...updates })
-        .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role")
+        .select("full_name, city, daily_calorie_goal, dietary_preference, allergens, weekly_email, role, is_active")
         .single();
       data = inserted;
       error = insertErr;
@@ -154,6 +155,7 @@ export async function PATCH(req: NextRequest) {
         allergens: data.allergens,
         weekly_email: data.weekly_email,
         role: data.role,
+        is_active: data.is_active ?? true,
       },
       email: user.email ?? "",
     });

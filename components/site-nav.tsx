@@ -79,11 +79,11 @@ export function SiteNav() {
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-md supports-backdrop-filter:bg-background/80">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
         <Link href="/" className="flex items-center gap-2 group">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs group-hover:scale-105 transition-transform">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs transition-all duration-300 group-hover:scale-105 group-hover:rotate-3 group-hover:shadow-sm">
             <UtensilsCrossed className="size-4" />
           </div>
           <div className="flex flex-col">
-            <span className="text-base font-bold tracking-tight text-foreground leading-none">
+            <span className="text-base font-bold tracking-tight text-foreground leading-none transition-colors group-hover:text-primary">
               Meal Planner
             </span>
             <span className="text-[10px] text-muted-foreground font-medium leading-tight">
@@ -111,15 +111,15 @@ export function SiteNav() {
               <Link
                 key={href}
                 href={href}
-                className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
+                className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-all duration-200 ${
                   isActive
                     ? "bg-primary/10 text-primary font-semibold shadow-2xs border border-primary/20"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground hover:-translate-y-px"
                 }`}
               >
                 <span>{label}</span>
                 {isActive && (
-                  <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 size-1 rounded-full bg-primary" />
+                  <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 size-1 rounded-full bg-primary animate-in fade-in zoom-in-75 duration-200" />
                 )}
               </Link>
             );
@@ -171,7 +171,7 @@ export function SiteNav() {
 
       {/* Mobile nav */}
       {menuOpen && (
-        <div className="border-t px-4 pb-4 pt-2 md:hidden bg-background">
+        <div className="border-t px-4 pb-4 pt-2 md:hidden bg-background animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex flex-col gap-1">
             {NAV_LINKS.map(({ href, label }) => {
               const isActive = pathname.startsWith(href);

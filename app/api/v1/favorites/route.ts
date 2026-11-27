@@ -15,6 +15,7 @@ export async function GET() {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view favorites");
   }
+  if (auth instanceof Response) return auth;
   const { supabase } = auth;
 
   try {
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to add favorites");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   let body: unknown;

@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to add meal plan items");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   let body: unknown;

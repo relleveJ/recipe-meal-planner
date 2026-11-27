@@ -10,6 +10,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to remove favorites");
   }
+  if (auth instanceof Response) return auth;
   const { supabase } = auth;
   const { recipeId } = await params;
 

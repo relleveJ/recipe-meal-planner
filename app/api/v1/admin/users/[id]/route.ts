@@ -4,15 +4,20 @@ import { requireAdmin } from "@/lib/auth";
 import { errorResponse, handleError } from "@/lib/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const updateUserSchema = z.object({
-  active: z.boolean(),
-});
+const updateUserSchema = z
+  .object({
+    active: z.boolean().optional(),
+    role: z.enum(["member", "admin"]).optional(),
+  })
+  .refine((data) => data.active !== undefined || data.role !== undefined, {
+    message: "Provide active status or role to update",
+  });
 
 type RouteProps = {
   params: Promise<{ id: string }>;
 };
 
-// PATCH /api/v1/admin/users/[id] (Admin only, FR-26)
+// PATCH /api/v1/admin/users/[id] (Admin only, FR-18)
 export async function PATCH(req: NextRequest, { params }: RouteProps) {
   const auth = await requireAdmin();
   if (auth instanceof Response) {
@@ -22,7 +27,11 @@ export async function PATCH(req: NextRequest, { params }: RouteProps) {
   const { id: targetId } = await params;
 
   if (targetId === currentAdmin.id) {
-    return errorResponse(400, "BAD_REQUEST", "You cannot deactivate your own admin account");
+    return errorResponse(
+      400,
+      "BAD_REQUEST",
+      "You cannot change your own administrator role or active status"
+    );
   }
 
   let body: unknown;
@@ -37,7 +46,7 @@ export async function PATCH(req: NextRequest, { params }: RouteProps) {
     return errorResponse(400, "BAD_REQUEST", parsed.error.issues[0]?.message || "Invalid input");
   }
 
-  const { active } = parsed.data;
+  const { active, role } = parsed.data;
 
   try {
     const admin = createAdminClient();
@@ -54,27 +63,38 @@ export async function PATCH(req: NextRequest, { params }: RouteProps) {
       return errorResponse(404, "NOT_FOUND", "User not found");
     }
 
-    if (targetProfile.role === "admin") {
+    const effectiveRole = role ?? targetProfile.role;
+
+    if (active === false && effectiveRole === "admin") {
       return errorResponse(400, "BAD_REQUEST", "Cannot deactivate an administrator account");
     }
 
-    // 1. Update Supabase Auth ban status
-    const banDuration = active ? "none" : "876000h";
-    const { error: authErr } = await admin.auth.admin.updateUserById(targetId, {
-      ban_duration: banDuration,
-    });
+    // 1. Update Supabase Auth ban status when active status changes
+    if (active !== undefined) {
+      const banDuration = active ? "none" : "876000h";
+      const { error: authErr } = await admin.auth.admin.updateUserById(targetId, {
+        ban_duration: banDuration,
+      });
+      if (authErr) return handleError(authErr);
+    }
 
-    if (authErr) return handleError(authErr);
+    // 2. Update profiles table (uses service_role since direct role/is_active updates are revoked)
+    const profileUpdates: { is_active?: boolean; role?: "member" | "admin" } = {};
+    if (active !== undefined) profileUpdates.is_active = active;
+    if (role !== undefined) profileUpdates.role = role;
 
-    // 2. Update profiles table is_active column
     const { error: profUpdateErr } = await admin
       .from("profiles")
-      .update({ is_active: active })
+      .update(profileUpdates)
       .eq("id", targetId);
 
     if (profUpdateErr) return handleError(profUpdateErr);
 
-    return NextResponse.json({ ok: true, active });
+    return NextResponse.json({
+      ok: true,
+      active: active ?? targetProfile.is_active,
+      role: effectiveRole,
+    });
   } catch (err) {
     return handleError(err);
   }

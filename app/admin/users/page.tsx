@@ -10,6 +10,14 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -25,11 +33,16 @@ import {
   RefreshCw,
   UserCheck,
   UserX,
-  ChevronLeft,
-  ChevronRight,
   Shield,
+  UserCog,
+  Search,
+  X,
+  Heart,
+  CalendarDays,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PaginationControls } from "@/components/pagination-controls";
 
 type AdminUser = {
   id: string;
@@ -40,20 +53,45 @@ type AdminUser = {
   isActive: boolean;
   createdAt: string;
   bannedUntil: string | null;
+  activity: {
+    favorites: number;
+    mealPlans: number;
+    emailsSent: number;
+  };
 };
+
+type UserActionType = "deactivate" | "reactivate" | "promote" | "demote";
+
+const USERS_PER_PAGE = 10;
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [totalAccounts, setTotalAccounts] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
-  const perPage = 20;
 
-  // Deactivate / Reactivate modal state
+  // Search & Categorization filters
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"all" | "member" | "admin">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "deactivated">("all");
+
+  // Confirmation modal state
   const [targetUser, setTargetUser] = useState<AdminUser | null>(null);
-  const [actionType, setActionType] = useState<"deactivate" | "reactivate">("deactivate");
+  const [actionType, setActionType] = useState<UserActionType>("deactivate");
   const [updating, setUpdating] = useState(false);
+
+  // Debounce search query
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +99,15 @@ export default function AdminUsersPage() {
     async function loadUsers() {
       setLoading(true);
       try {
-        const res = await fetch(`/api/v1/admin/users?page=${page}&perPage=${perPage}`);
+        const params = new URLSearchParams({
+          page: String(page),
+          perPage: String(USERS_PER_PAGE),
+        });
+        if (debouncedQuery.trim()) params.set("q", debouncedQuery.trim());
+        if (roleFilter !== "all") params.set("role", roleFilter);
+        if (statusFilter !== "all") params.set("status", statusFilter);
+
+        const res = await fetch(`/api/v1/admin/users?${params.toString()}`);
         if (!res.ok) {
           const err = await res.json();
           throw new Error(err.error?.message || "Failed to load users");
@@ -69,7 +115,9 @@ export default function AdminUsersPage() {
         const data = await res.json();
         if (active) {
           setUsers(data.users ?? []);
+          setCurrentAdminId(data.currentAdminId ?? null);
           setTotal(data.total ?? 0);
+          setTotalAccounts(data.totalAccounts ?? data.total ?? 0);
         }
       } catch (err) {
         if (active) toast.error(err instanceof Error ? err.message : "Error loading users");
@@ -83,35 +131,45 @@ export default function AdminUsersPage() {
     return () => {
       active = false;
     };
-  }, [page, refreshKey]);
+  }, [page, debouncedQuery, roleFilter, statusFilter, refreshKey]);
 
-  function handleActionClick(user: AdminUser, type: "deactivate" | "reactivate") {
+  function handleActionClick(user: AdminUser, type: UserActionType) {
     setTargetUser(user);
     setActionType(type);
   }
 
-  async function confirmToggleStatus() {
+  async function confirmUserAction() {
     if (!targetUser) return;
     setUpdating(true);
-    const newActiveState = actionType === "reactivate";
+
+    const payload: { active?: boolean; role?: "member" | "admin" } = {};
+    if (actionType === "deactivate") payload.active = false;
+    else if (actionType === "reactivate") payload.active = true;
+    else if (actionType === "promote") payload.role = "admin";
+    else if (actionType === "demote") payload.role = "member";
 
     try {
       const res = await fetch(`/api/v1/admin/users/${targetUser.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: newActiveState }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error?.message || "Failed to update account status");
+        throw new Error(data.error?.message || "Failed to update user");
       }
 
-      toast.success(
-        newActiveState
-          ? `Account for ${targetUser.email} has been reactivated.`
-          : `Account for ${targetUser.email} has been deactivated.`
-      );
+      if (actionType === "reactivate") {
+        toast.success(`Account for ${targetUser.email} has been reactivated.`);
+      } else if (actionType === "deactivate") {
+        toast.success(`Account for ${targetUser.email} has been deactivated.`);
+      } else if (actionType === "promote") {
+        toast.success(`${targetUser.email} is now an Admin.`);
+      } else {
+        toast.success(`${targetUser.email} has been set to Member.`);
+      }
+
       setTargetUser(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
@@ -121,15 +179,24 @@ export default function AdminUsersPage() {
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  const hasFilters =
+    searchInput.trim() !== "" || roleFilter !== "all" || statusFilter !== "all";
+
+  function resetFilters() {
+    setSearchInput("");
+    setDebouncedQuery("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+    setPage(1);
+  }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 p-4 py-8 sm:p-6">
+    <main className="mx-auto max-w-6xl space-y-6 p-4 py-8 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">User Management</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Users &amp; Access</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage member accounts, review roles, and deactivate or reactivate access (FR-26).
+            Monitor member activity, assign Member or Admin roles, and activate or deactivate accounts.
           </p>
         </div>
         <Button
@@ -145,133 +212,271 @@ export default function AdminUsersPage() {
       </div>
 
       <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
+        <CardHeader className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Users className="size-5 text-primary" />
-                <span>All Accounts ({total})</span>
+                <span>
+                  Accounts ({total}
+                  {hasFilters && totalAccounts > total ? ` of ${totalAccounts}` : ""})
+                </span>
               </CardTitle>
               <CardDescription>
-                Deactivated users are blocked from logging in, denied API access, and skipped in cron jobs.
+                Deactivated users are blocked from signing in, denied API access, and skipped in weekly emails.
               </CardDescription>
             </div>
           </div>
+
+          {/* Search & Categorization Bar */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center pt-1">
+            <div className="relative flex-1">
+              <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Search by name, email, or city..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className="h-8 pl-8 pr-7 text-xs"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  aria-label="Clear user search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={roleFilter}
+                onValueChange={(val) => {
+                  if (val) {
+                    setRoleFilter(val as "all" | "member" | "admin");
+                    setPage(1);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-32 h-8 text-xs">
+                  <SelectValue placeholder="All Roles" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Roles</SelectItem>
+                  <SelectItem value="member">Members</SelectItem>
+                  <SelectItem value="admin">Admins</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={statusFilter}
+                onValueChange={(val) => {
+                  if (val) {
+                    setStatusFilter(val as "all" | "active" | "deactivated");
+                    setPage(1);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-36 h-8 text-xs">
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active Only</SelectItem>
+                  <SelectItem value="deactivated">Deactivated Only</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {hasFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={resetFilters}
+                  className="gap-1 text-xs h-8 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                  <span>Reset</span>
+                </Button>
+              )}
+            </div>
+          </div>
         </CardHeader>
+
         <CardContent className="space-y-4">
           {loading && users.length === 0 ? (
             <div className="flex items-center justify-center py-12 text-muted-foreground gap-2">
-              <Loader2 className="size-5 animate-spin" />
+              <Loader2 className="size-5 animate-spin text-primary" />
               <span>Loading users...</span>
             </div>
           ) : users.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-8">No registered users found.</p>
+            <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground space-y-2">
+              <p>No user accounts match the current search or filters.</p>
+              {hasFilters && (
+                <Button variant="outline" size="xs" onClick={resetFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </div>
           ) : (
-            <div className="overflow-x-auto rounded-md border text-xs">
-              <table className="w-full text-left">
-                <thead className="bg-muted text-muted-foreground border-b font-medium">
-                  <tr>
-                    <th className="p-3">User</th>
-                    <th className="p-3">City</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Registered</th>
-                    <th className="p-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="p-3">
-                        <div className="font-semibold text-foreground">{u.fullName || "—"}</div>
-                        <div className="text-[11px] text-muted-foreground font-mono">{u.email}</div>
-                      </td>
-                      <td className="p-3 text-muted-foreground">{u.city || "—"}</td>
-                      <td className="p-3">
-                        {u.role === "admin" ? (
-                          <Badge variant="secondary" className="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30">
-                            <Shield className="size-3" />
-                            <span>Admin</span>
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline">Member</Badge>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        {u.isActive ? (
-                          <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
-                            Active
-                          </Badge>
-                        ) : (
-                          <Badge variant="destructive">
-                            Deactivated
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="p-3 text-muted-foreground font-mono text-[11px]">
-                        {new Date(u.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="p-3 text-right">
-                        {u.role === "admin" ? (
-                          <span className="text-[11px] text-muted-foreground italic">Protected</span>
-                        ) : u.isActive ? (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handleActionClick(u, "deactivate")}
-                            className="gap-1.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
-                          >
-                            <UserX className="size-3.5" />
-                            <span>Deactivate</span>
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handleActionClick(u, "reactivate")}
-                            className="gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border-emerald-500/30"
-                          >
-                            <UserCheck className="size-3.5" />
-                            <span>Reactivate</span>
-                          </Button>
-                        )}
-                      </td>
+            <>
+              <div className="overflow-x-auto rounded-md border text-xs">
+                <table className="w-full text-left">
+                  <thead className="bg-muted text-muted-foreground border-b font-medium">
+                    <tr>
+                      <th className="p-3">User</th>
+                      <th className="p-3">City</th>
+                      <th className="p-3">Activity</th>
+                      <th className="p-3">Role</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3">Registered</th>
+                      <th className="p-3 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page <= 1 || loading}
-                  className="gap-1 text-xs"
-                >
-                  <ChevronLeft className="size-3.5" />
-                  <span>Previous</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={page >= totalPages || loading}
-                  className="gap-1 text-xs"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="size-3.5" />
-                </Button>
+                  </thead>
+                  <tbody className="divide-y">
+                    {users.map((u) => {
+                      const isSelf = currentAdminId === u.id;
+                      return (
+                        <tr key={u.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="p-3">
+                            <div className="font-semibold text-foreground flex items-center gap-1.5">
+                              <span>{u.fullName || "—"}</span>
+                              {isSelf && (
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                                  You
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground font-mono">
+                              {u.email}
+                            </div>
+                          </td>
+                          <td className="p-3 text-muted-foreground">{u.city || "—"}</td>
+                          <td className="p-3">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span
+                                className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-foreground"
+                                title="Saved favorite recipes"
+                              >
+                                <Heart className="size-3 text-rose-500" />
+                                <span>{u.activity.favorites}</span>
+                              </span>
+                              <span
+                                className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-foreground"
+                                title="Meal plans created"
+                              >
+                                <CalendarDays className="size-3 text-emerald-500" />
+                                <span>{u.activity.mealPlans}</span>
+                              </span>
+                              <span
+                                className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-foreground"
+                                title="Emails delivered"
+                              >
+                                <Mail className="size-3 text-indigo-500" />
+                                <span>{u.activity.emailsSent}</span>
+                              </span>
+                            </div>
+                          </td>
+                          <td className="p-3">
+                            {u.role === "admin" ? (
+                              <Badge
+                                variant="secondary"
+                                className="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                              >
+                                <Shield className="size-3" />
+                                <span>Admin</span>
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline">Member</Badge>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            {u.isActive ? (
+                              <Badge
+                                variant="secondary"
+                                className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                              >
+                                Active
+                              </Badge>
+                            ) : (
+                              <Badge variant="destructive">Deactivated</Badge>
+                            )}
+                          </td>
+                          <td className="p-3 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                            {new Date(u.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="p-3 text-right">
+                            {isSelf ? (
+                              <span className="text-[11px] text-muted-foreground italic">
+                                Current Admin
+                              </span>
+                            ) : (
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                {u.role === "admin" ? (
+                                  <Button
+                                    variant="outline"
+                                    size="xs"
+                                    onClick={() => handleActionClick(u, "demote")}
+                                    className="gap-1 text-xs"
+                                  >
+                                    <UserCog className="size-3.5" />
+                                    <span>Set Member</span>
+                                  </Button>
+                                ) : (
+                                  <>
+                                    <Button
+                                      variant="outline"
+                                      size="xs"
+                                      onClick={() => handleActionClick(u, "promote")}
+                                      className="gap-1 text-xs text-amber-700 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                                    >
+                                      <Shield className="size-3.5" />
+                                      <span>Make Admin</span>
+                                    </Button>
+                                    {u.isActive ? (
+                                      <Button
+                                        variant="outline"
+                                        size="xs"
+                                        onClick={() => handleActionClick(u, "deactivate")}
+                                        className="gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+                                      >
+                                        <UserX className="size-3.5" />
+                                        <span>Deactivate</span>
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        variant="outline"
+                                        size="xs"
+                                        onClick={() => handleActionClick(u, "reactivate")}
+                                        className="gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border-emerald-500/30"
+                                      >
+                                        <UserCheck className="size-3.5" />
+                                        <span>Reactivate</span>
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </div>
+
+              <PaginationControls
+                currentPage={page}
+                totalItems={total}
+                pageSize={USERS_PER_PAGE}
+                itemLabel="accounts"
+                onPageChange={setPage}
+              />
+            </>
           )}
         </CardContent>
       </Card>
@@ -283,13 +488,21 @@ export default function AdminUsersPage() {
             <DialogTitle className="flex items-center gap-2">
               <ShieldAlert className="size-5 text-amber-500" />
               <span>
-                {actionType === "deactivate" ? "Deactivate User Account" : "Reactivate User Account"}
+                {actionType === "deactivate" && "Deactivate User Account"}
+                {actionType === "reactivate" && "Reactivate User Account"}
+                {actionType === "promote" && "Assign Admin Role"}
+                {actionType === "demote" && "Assign Member Role"}
               </span>
             </DialogTitle>
             <DialogDescription>
-              {actionType === "deactivate"
-                ? `Are you sure you want to deactivate ${targetUser?.email}? The user will be banned from signing in, all session tokens will be revoked, and their weekly email schedule will be paused.`
-                : `Are you sure you want to reactivate ${targetUser?.email}? The user will be allowed to log in and access their data again.`}
+              {actionType === "deactivate" &&
+                `Are you sure you want to deactivate ${targetUser?.email}? The user will be banned from signing in, all session tokens will be revoked, and their weekly email schedule will be paused.`}
+              {actionType === "reactivate" &&
+                `Are you sure you want to reactivate ${targetUser?.email}? The user will be allowed to log in and access their data again.`}
+              {actionType === "promote" &&
+                `Grant administrator access to ${targetUser?.email}? They will be able to manage user accounts, view email logs, and view usage reports.`}
+              {actionType === "demote" &&
+                `Change ${targetUser?.email} from Admin back to Member? They will lose access to administrator tools.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -302,7 +515,7 @@ export default function AdminUsersPage() {
             </Button>
             <Button
               variant={actionType === "deactivate" ? "destructive" : "default"}
-              onClick={confirmToggleStatus}
+              onClick={confirmUserAction}
               disabled={updating}
               className="gap-2"
             >
@@ -313,7 +526,10 @@ export default function AdminUsersPage() {
                 </>
               ) : (
                 <span>
-                  {actionType === "deactivate" ? "Confirm Deactivation" : "Confirm Reactivation"}
+                  {actionType === "deactivate" && "Confirm Deactivation"}
+                  {actionType === "reactivate" && "Confirm Reactivation"}
+                  {actionType === "promote" && "Confirm Admin Role"}
+                  {actionType === "demote" && "Confirm Member Role"}
                 </span>
               )}
             </Button>

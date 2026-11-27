@@ -63,7 +63,7 @@ export async function getRecipe(
   if (id.startsWith("drink-")) {
     const rawDrinkId = id.replace(/^drink-/, "");
     try {
-      const drink = await cached(`drink:id:${rawDrinkId}`, 24 * 60 * 60, () => getDrinkById(rawDrinkId));
+      const drink = await cached(`drink:v2:id:${rawDrinkId}`, 24 * 60 * 60, () => getDrinkById(rawDrinkId));
       if (!drink) return null;
       return {
         id: `drink-${drink.id}`,

@@ -12,24 +12,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Search,
   Loader2,
@@ -39,15 +24,18 @@ import {
   Salad,
   CalendarPlus,
   ChefHat,
-  ChevronLeft,
-  ChevronRight,
   GlassWater,
-  Sparkles,
   Info,
   CheckCircle2,
+  LayoutGrid,
+  Globe,
+  Utensils,
+  X,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { DrinkDetailDialog, useDrinkDetail } from "@/components/drink-detail-dialog";
+import { PaginationControls } from "@/components/pagination-controls";
 import { mondayOf } from "@/lib/dates";
 
 type RecipeItem = {
@@ -67,29 +55,65 @@ type DrinkItem = {
   instructions?: string | null;
 };
 
-type SearchType = "q" | "category" | "area" | "ingredient";
+type SearchType = "q" | "ingredient" | "category" | "area";
 
-const SEARCH_OPTIONS: { value: SearchType; label: string; placeholder: string }[] = [
-  { value: "q", label: "Keyword", placeholder: "e.g. Curry, Pie, Soup, Filipino, Adobo..." },
-  { value: "category", label: "Category", placeholder: "e.g. Seafood, Beef, Dessert, Pasta..." },
-  { value: "area", label: "Cuisine / Area", placeholder: "e.g. Filipino, Italian, Mexican, Japanese..." },
-  { value: "ingredient", label: "Main Ingredient", placeholder: "e.g. Chicken, Tomato, Egg, Salmon..." },
+const SEARCH_MODES: {
+  value: SearchType;
+  label: string;
+  placeholder: string;
+  icon: typeof Search;
+  suggestions?: readonly string[];
+}[] = [
+  {
+    value: "q",
+    label: "Keyword",
+    placeholder: "Search by dish name, e.g. Adobo, Curry, Tacos...",
+    icon: Search,
+  },
+  {
+    value: "ingredient",
+    label: "Ingredient",
+    placeholder: "Search by main ingredient, e.g. Chicken, Salmon, Egg...",
+    icon: Utensils,
+    suggestions: ["Chicken", "Beef", "Salmon", "Egg", "Tomato", "Rice"],
+  },
+  {
+    value: "category",
+    label: "Category",
+    placeholder: "Select a category below or type e.g. Seafood, Pasta...",
+    icon: LayoutGrid,
+    suggestions: [
+      "Beef",
+      "Breakfast",
+      "Chicken",
+      "Dessert",
+      "Lamb",
+      "Pasta",
+      "Pork",
+      "Seafood",
+      "Vegan",
+      "Vegetarian",
+    ],
+  },
+  {
+    value: "area",
+    label: "Cuisine",
+    placeholder: "Select a cuisine below or type e.g. Filipino, Italian...",
+    icon: Globe,
+    suggestions: [
+      "American",
+      "Chinese",
+      "Filipino",
+      "French",
+      "Indian",
+      "Italian",
+      "Japanese",
+      "Mexican",
+      "Spanish",
+      "Thai",
+    ],
+  },
 ];
-
-const QUICK_FILTERS = [
-  { label: "All Recipes", type: "all", value: "" },
-  { label: "🇵🇭 Filipino", type: "area", value: "Filipino" },
-  { label: "🇮🇹 Italian", type: "area", value: "Italian" },
-  { label: "🇲🇽 Mexican", type: "area", value: "Mexican" },
-  { label: "🇯🇵 Japanese", type: "area", value: "Japanese" },
-  { label: "🦐 Seafood", type: "category", value: "Seafood" },
-  { label: "🍗 Chicken", type: "category", value: "Chicken" },
-  { label: "🥩 Beef", type: "category", value: "Beef" },
-  { label: "🥗 Vegetarian", type: "category", value: "Vegetarian" },
-  { label: "🍝 Pasta", type: "category", value: "Pasta" },
-  { label: "🍰 Dessert", type: "category", value: "Dessert" },
-  { label: "🍳 Breakfast", type: "category", value: "Breakfast" },
-] as const;
 
 const PAGE_SIZE = 12;
 
@@ -98,7 +122,6 @@ export default function RecipesPage() {
   const [searchType, setSearchType] = useState<SearchType>("q");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [selectedChip, setSelectedChip] = useState<string>("All Recipes");
 
   // Food recipes state
   const [recipes, setRecipes] = useState<RecipeItem[] | null>(null);
@@ -111,12 +134,16 @@ export default function RecipesPage() {
   const [matchDiet, setMatchDiet] = useState(false);
   const [filterInfo, setFilterInfo] = useState<string | null>(null);
 
-  // Drinks state (TheCocktailDB)
+  // Drinks state
   const [drinks, setDrinks] = useState<DrinkItem[] | null>(null);
   const [drinksLoading, setDrinksLoading] = useState(false);
   const [drinksPage, setDrinksPage] = useState(1);
-  const [viewingDrink, setViewingDrink] = useState<DrinkItem | null>(null);
-  const [drinkDetailLoading, setDrinkDetailLoading] = useState(false);
+  const {
+    viewingDrink,
+    loading: drinkDetailLoading,
+    openDrink: handleOpenDrinkDetail,
+    closeDrink,
+  } = useDrinkDetail();
 
   const isInitialMount = useRef(true);
 
@@ -163,7 +190,9 @@ export default function RecipesPage() {
 
         if (favRes && favRes.ok) {
           const favData = await favRes.json();
-          const ids = new Set<string>((favData.favorites ?? []).map((f: { recipe_id: string }) => f.recipe_id));
+          const ids = new Set<string>(
+            (favData.favorites ?? []).map((f: { recipe_id: string }) => f.recipe_id)
+          );
           setFavoriteIds(ids);
         }
 
@@ -173,7 +202,7 @@ export default function RecipesPage() {
         }
       } catch (err: unknown) {
         if (!active) return;
-        const msg = err instanceof Error ? err.message : "Failed to load default recipes";
+        const msg = err instanceof Error ? err.message : "Failed to load recipes";
         setError(msg);
       } finally {
         if (active) setLoading(false);
@@ -227,53 +256,41 @@ export default function RecipesPage() {
   }, [activeTab, debouncedQuery, fetchDrinks]);
 
   // Execute food recipe search
-  const executeFoodSearch = useCallback(async (
-    searchTerm: string,
-    stype: SearchType,
-    chipLabel: string,
-    dietFilter: boolean
-  ) => {
-    setLoading(true);
-    setError(null);
-    setFilterInfo(null);
-    setCurrentPage(1);
+  const executeFoodSearch = useCallback(
+    async (searchTerm: string, stype: SearchType, dietFilter: boolean) => {
+      setLoading(true);
+      setError(null);
+      setFilterInfo(null);
+      setCurrentPage(1);
 
-    try {
-      const dietQuery = dietFilter ? "&diet=profile" : "";
-      let url = "/api/v1/recipes";
+      try {
+        const dietQuery = dietFilter ? "&diet=profile" : "";
+        const trimmed = searchTerm.trim();
+        const url = trimmed
+          ? `/api/v1/recipes?${stype}=${encodeURIComponent(trimmed)}${dietQuery}`
+          : `/api/v1/recipes${dietQuery ? `?${dietQuery.slice(1)}` : ""}`;
 
-      const trimmed = searchTerm.trim();
-      if (trimmed) {
-        url = `/api/v1/recipes?${stype}=${encodeURIComponent(trimmed)}${dietQuery}`;
-      } else {
-        // Find if chip corresponds to an area or category
-        const chip = QUICK_FILTERS.find((f) => f.label === chipLabel);
-        if (chip && chip.type !== "all" && chip.value) {
-          url = `/api/v1/recipes?${chip.type}=${encodeURIComponent(chip.value)}${dietQuery}`;
-        } else {
-          url = `/api/v1/recipes${dietQuery ? `?${dietQuery.slice(1)}` : ""}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error?.message || "Failed to fetch recipes");
         }
-      }
 
-      const res = await fetch(url);
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || "Failed to fetch recipes");
+        setRecipes(data.recipes ?? []);
+        if (data.diet && data.checked !== undefined) {
+          setFilterInfo(`Filtered for ${data.diet} diet (${data.checked} checked)`);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Recipes are temporarily unavailable";
+        setError(msg);
+        setRecipes([]);
+      } finally {
+        setLoading(false);
       }
-
-      setRecipes(data.recipes ?? []);
-      if (data.diet && data.checked !== undefined) {
-        setFilterInfo(`Filtered for ${data.diet} diet (${data.checked} recipes verified)`);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Recipes are temporarily unavailable";
-      setError(msg);
-      setRecipes([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   // Debounced search effect for food recipes
   useEffect(() => {
@@ -286,7 +303,7 @@ export default function RecipesPage() {
     let active = true;
     const timer = setTimeout(() => {
       if (active) {
-        executeFoodSearch(debouncedQuery, searchType, selectedChip, matchDiet);
+        executeFoodSearch(debouncedQuery, searchType, matchDiet);
       }
     }, 0);
 
@@ -294,46 +311,31 @@ export default function RecipesPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [debouncedQuery, searchType, matchDiet, activeTab, executeFoodSearch, selectedChip]);
+  }, [debouncedQuery, searchType, matchDiet, activeTab, executeFoodSearch]);
 
-
-  // Quick Chip Click Handler
-  function handleChipClick(chip: (typeof QUICK_FILTERS)[number]) {
-    setSelectedChip(chip.label);
+  function handleModeChange(nextMode: SearchType) {
+    setSearchType(nextMode);
     setQuery("");
     setDebouncedQuery("");
-    if (chip.type === "all") {
-      setSearchType("q");
-    } else {
-      setSearchType(chip.type);
-    }
-    executeFoodSearch("", chip.type === "all" ? "q" : chip.type, chip.label, matchDiet);
   }
 
-  // Open Drink Details
-  async function handleOpenDrinkDetail(drink: DrinkItem) {
-    setViewingDrink(drink);
-    setDrinkDetailLoading(true);
-    try {
-      const res = await fetch(`/api/v1/suggestions/drinks?id=${encodeURIComponent(drink.id)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.drink) {
-          setViewingDrink(data.drink);
-        }
-      }
-    } catch {
-      // Use basic info
-    } finally {
-      setDrinkDetailLoading(false);
-    }
+  function handleSuggestionPick(value: string) {
+    setQuery(value);
+    setDebouncedQuery(value);
+    executeFoodSearch(value, searchType, matchDiet);
   }
 
-  const currentOption = SEARCH_OPTIONS.find((o) => o.value === searchType) ?? SEARCH_OPTIONS[0];
+  function handleClearSearch() {
+    setQuery("");
+    setDebouncedQuery("");
+    setSearchType("q");
+    executeFoodSearch("", "q", matchDiet);
+  }
+
+  const currentMode = SEARCH_MODES.find((m) => m.value === searchType) ?? SEARCH_MODES[0];
 
   // Pagination for recipes
   const totalFoodItems = recipes?.length ?? 0;
-  const totalFoodPages = Math.max(1, Math.ceil(totalFoodItems / PAGE_SIZE));
   const paginatedRecipes = (recipes ?? []).slice(
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE
@@ -341,7 +343,6 @@ export default function RecipesPage() {
 
   // Pagination for drinks
   const totalDrinkItems = drinks?.length ?? 0;
-  const totalDrinkPages = Math.max(1, Math.ceil(totalDrinkItems / PAGE_SIZE));
   const paginatedDrinks = (drinks ?? []).slice(
     (drinksPage - 1) * PAGE_SIZE,
     drinksPage * PAGE_SIZE
@@ -352,39 +353,43 @@ export default function RecipesPage() {
       {/* Page Title & Navigation Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Explore Recipes & Drinks</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Explore Recipes &amp; Drinks</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Search thousands of meals, cuisines, and non-alcoholic mocktails with real-time instant search.
+            Discover meals, cuisines, and non-alcoholic drinks for your weekly plan.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/my-recipes">
-            <Button variant="outline" className="gap-2 shadow-2xs">
-              <ChefHat className="size-4 text-primary" />
+            <Button variant="outline" className="group gap-2 shadow-2xs hover:border-primary/40 hover:bg-primary/5">
+              <ChefHat className="size-4 text-primary transition-transform duration-200 group-hover:scale-110" />
               <span>My Custom Recipes</span>
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* Catalog Selector: Food Meals vs Mocktails / TheCocktailDB */}
-      <div className="flex items-center gap-2 border-b pb-2">
+      {/* Catalog Selector */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-2">
         <button
           type="button"
           onClick={() => {
             setActiveTab("food");
             setQuery("");
           }}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg cursor-pointer transition-all duration-200 ${
             activeTab === "food"
               ? "bg-primary text-primary-foreground shadow-xs"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           }`}
         >
           <UtensilsCrossed className="size-4" />
-          <span>Food Recipes (TheMealDB)</span>
+          <span>Food Recipes</span>
           {recipes && (
-            <span className="text-xs bg-background/20 px-1.5 py-0.2 rounded-full">
+            <span
+              className={`text-xs px-1.5 py-0.5 rounded-full ${
+                activeTab === "food" ? "bg-background/20" : "bg-muted"
+              }`}
+            >
               {totalFoodItems}
             </span>
           )}
@@ -396,92 +401,114 @@ export default function RecipesPage() {
             setActiveTab("drinks");
             setQuery("");
           }}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg cursor-pointer transition-all duration-200 ${
             activeTab === "drinks"
               ? "bg-primary text-primary-foreground shadow-xs"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           }`}
         >
           <GlassWater className="size-4" />
-          <span>Mocktails & Beverages (TheCocktailDB)</span>
+          <span>Mocktails &amp; Beverages</span>
           {drinks && (
-            <span className="text-xs bg-background/20 px-1.5 py-0.2 rounded-full">
+            <span
+              className={`text-xs px-1.5 py-0.5 rounded-full ${
+                activeTab === "drinks" ? "bg-background/20" : "bg-muted"
+              }`}
+            >
               {totalDrinkItems}
             </span>
           )}
         </button>
       </div>
 
-      {/* Instant Search Bar Card */}
+      {/* Improved Search & Filter Card */}
       <Card className="border-border/80 shadow-2xs">
-        <CardContent className="pt-6 space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            {activeTab === "food" && (
-              <div className="w-full sm:w-48 space-y-1.5">
-                <Label htmlFor="search-type" className="text-xs font-semibold text-muted-foreground">
-                  Search By
-                </Label>
-                <Select
-                  value={searchType}
-                  onValueChange={(val) => {
-                    if (val) {
-                      setSearchType(val as SearchType);
-                      setSelectedChip("");
-                    }
-                  }}
-                >
-                  <SelectTrigger id="search-type" className="w-full">
-                    <SelectValue placeholder="Search type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SEARCH_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+        <CardContent className="pt-5 space-y-4">
+          {activeTab === "food" && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-semibold text-muted-foreground mr-1">
+                  Search By:
+                </span>
+                {SEARCH_MODES.map((mode) => {
+                  const Icon = mode.icon;
+                  const isActive = searchType === mode.value;
+                  return (
+                    <button
+                      key={mode.value}
+                      type="button"
+                      onClick={() => handleModeChange(mode.value)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-all duration-200 ${
+                        isActive
+                          ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                          : "bg-muted/40 text-muted-foreground border-border/70 hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="size-3.5" />
+                      <span>{mode.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
 
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="search-input" className="text-xs font-semibold text-muted-foreground">
-                {activeTab === "food" ? "Search Recipes (Automatic as you type)" : "Search Drinks & Mocktails"}
-              </Label>
-              <div className="relative">
-                <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="search-input"
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    if (e.target.value.trim()) {
-                      setSelectedChip("");
-                    }
-                  }}
-                  placeholder={
-                    activeTab === "food"
-                      ? `${currentOption.placeholder} (no button click needed)`
-                      : "e.g. Punch, Lime, Apple, Mojito, Shake..."
-                  }
-                  className="pl-9"
-                />
-              </div>
+              {(query.trim() || searchType !== "q") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleClearSearch}
+                  className="self-start sm:self-auto gap-1 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                  <span>Reset</span>
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Search Input Row */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (activeTab === "food") {
+                executeFoodSearch(query, searchType, matchDiet);
+              } else {
+                fetchDrinks(query);
+              }
+            }}
+            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
+          >
+            <div className="relative flex-1">
+              <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input
+                id="search-input"
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  activeTab === "food"
+                    ? currentMode.placeholder
+                    : "Search drinks, e.g. Punch, Lime, Apple, Mojito..."
+                }
+                aria-label={activeTab === "food" ? `Search by ${currentMode.label}` : "Search drinks"}
+                className="pl-9 pr-8 h-9"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search text"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
             </div>
 
             <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                if (activeTab === "food") {
-                  executeFoodSearch(query, searchType, selectedChip, matchDiet);
-                } else {
-                  fetchDrinks(query);
-                }
-              }}
+              type="submit"
               disabled={loading || drinksLoading}
-              className="gap-2 sm:self-end"
+              className="gap-2 h-9 px-4 shrink-0"
             >
               {loading || drinksLoading ? (
                 <>
@@ -490,61 +517,58 @@ export default function RecipesPage() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="size-4 text-amber-500" />
-                  <span>Instant Match</span>
+                  <Search className="size-4" />
+                  <span>Search</span>
                 </>
               )}
             </Button>
-          </div>
+          </form>
 
-          {/* One-Click Direct Cuisine & Category Chips (Food tab) */}
-          {activeTab === "food" && (
-            <div className="space-y-1.5 pt-1">
-              <span className="text-xs text-muted-foreground font-medium">Quick Cuisines & Categories:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_FILTERS.map((chip) => {
-                  const isSelected = selectedChip === chip.label;
-                  return (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={() => handleChipClick(chip)}
-                      className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-                        isSelected
-                          ? "bg-primary text-primary-foreground border-primary font-semibold shadow-2xs scale-105"
-                          : "bg-muted/50 hover:bg-muted text-foreground border-border/60 hover:border-foreground/30"
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
+          {/* Context-Specific Suggestions for Ingredient, Category, or Cuisine */}
+          {activeTab === "food" && currentMode.suggestions && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 animate-in fade-in duration-200">
+              <span className="text-[11px] font-medium text-muted-foreground mr-1">
+                {currentMode.label} options:
+              </span>
+              {currentMode.suggestions.map((option) => {
+                const isSelected = query.trim().toLowerCase() === option.toLowerCase();
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => handleSuggestionPick(option)}
+                    className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer transition-all duration-200 ${
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary font-semibold shadow-2xs"
+                        : "bg-muted/40 hover:bg-muted text-foreground border-border/70 hover:border-primary/40 hover:-translate-y-px"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {/* Diet filter toggle */}
           {activeTab === "food" && userDiet && (
-            <div className="mt-2 pt-3 border-t flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs">
-              <label className="flex items-center gap-2 cursor-pointer">
+            <div className="pt-3 border-t flex items-center justify-between text-xs">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
                 <Checkbox
                   checked={matchDiet}
                   onCheckedChange={(checked) => setMatchDiet(Boolean(checked))}
                 />
-                <span className="font-medium text-foreground flex items-center gap-1">
+                <span className="font-medium text-foreground flex items-center gap-1.5">
                   <Salad className="size-3.5 text-green-600" />
-                  Match my diet preference ({userDiet})
+                  <span>Match my dietary preference ({userDiet})</span>
                 </span>
               </label>
-              <p className="text-[11px] text-muted-foreground">
-                Matches ingredients against allergens & diet profile.
-              </p>
             </div>
           )}
 
           {filterInfo && (
-            <div className="text-xs text-muted-foreground bg-muted/40 p-2 rounded flex items-center gap-1.5">
-              <Info className="size-3.5 text-primary" />
+            <div className="text-xs text-muted-foreground bg-muted/40 px-2.5 py-1.5 rounded-md flex items-center gap-1.5">
+              <Info className="size-3.5 text-primary shrink-0" />
               <span>{filterInfo}</span>
             </div>
           )}
@@ -572,39 +596,25 @@ export default function RecipesPage() {
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Loader2 className="size-8 animate-spin text-primary mb-3" />
               <p className="text-sm font-medium text-foreground">Loading recipes...</p>
-              <p className="text-xs text-muted-foreground mt-0.5">Fetching from culinary database</p>
             </div>
           )}
 
           {recipes !== null && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                 <h2 className="text-xl font-semibold flex items-center gap-2">
                   <span>Recipes</span>
                   {totalFoodItems > 0 && (
-                    <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                    <Badge variant="secondary" className="text-xs font-medium">
                       {totalFoodItems} found
-                    </span>
+                    </Badge>
                   )}
-                  {selectedChip && selectedChip !== "All Recipes" && (
+                  {query.trim() && (
                     <Badge variant="outline" className="text-xs">
-                      {selectedChip}
+                      {currentMode.label}: {query.trim()}
                     </Badge>
                   )}
                 </h2>
-                {totalFoodPages > 1 && (
-                  <p className="text-xs text-muted-foreground">
-                    Showing{" "}
-                    <span className="font-medium text-foreground">
-                      {Math.min(totalFoodItems, (currentPage - 1) * PAGE_SIZE + 1)}
-                    </span>
-                    –
-                    <span className="font-medium text-foreground">
-                      {Math.min(totalFoodItems, currentPage * PAGE_SIZE)}
-                    </span>{" "}
-                    of <span className="font-medium text-foreground">{totalFoodItems}</span>
-                  </p>
-                )}
               </div>
 
               {recipes.length === 0 ? (
@@ -614,7 +624,7 @@ export default function RecipesPage() {
                   </div>
                   <h3 className="mt-4 text-base font-semibold">No recipes found</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Try typing a different keyword or click one of the cuisine chips above (e.g. Filipino, Italian, Seafood).
+                    Try another keyword or switch Search By mode above.
                   </p>
                 </Card>
               ) : (
@@ -624,160 +634,110 @@ export default function RecipesPage() {
                       const isCompletedInPlan = completedRecipeIds.includes(item.id);
 
                       return (
-                      <Card
-                        key={item.id}
-                        className={`flex flex-col overflow-hidden transition-all hover:shadow-md border-border/80 group ${
-                          isCompletedInPlan ? "ring-1 ring-emerald-500/40 border-emerald-500/30" : ""
-                        }`}
-                      >
-                        {item.image ? (
-                          <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                            <Image
-                              src={item.image}
-                              alt={item.title}
-                              fill
-                              sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                              className="object-cover transition-transform group-hover:scale-105 duration-300"
-                              unoptimized
-                            />
-                            {/* Completion indicator: only when in current weekly plan & all grocery checked */}
-                            {isCompletedInPlan && (
-                              <div className="absolute top-2.5 left-2.5 z-10">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
-                                  <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
-                                  <span>Ready to cook</span>
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="relative flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
-                            <UtensilsCrossed className="size-8" />
-                            {isCompletedInPlan && (
-                              <div className="absolute top-2.5 left-2.5 z-10">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
-                                  <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
-                                  <span>Ready to cook</span>
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        <CardHeader className="flex-1 p-4 pb-2">
-                          <CardTitle className="line-clamp-2 text-base font-semibold">
-                            {item.title}
-                          </CardTitle>
-                          {(item.category || item.area) && (
-                            <CardDescription className="text-xs">
-                              {[item.category, item.area].filter(Boolean).join(" • ")}
-                            </CardDescription>
+                        <Card
+                          key={item.id}
+                          className={`flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30 border-border/80 group ${
+                            isCompletedInPlan ? "ring-1 ring-emerald-500/40 border-emerald-500/30" : ""
+                          }`}
+                        >
+                          {item.image ? (
+                            <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                              <Image
+                                src={item.image}
+                                alt={item.title}
+                                fill
+                                sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                                className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                                unoptimized
+                              />
+                              {isCompletedInPlan && (
+                                <div className="absolute top-2.5 left-2.5 z-10">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
+                                    <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                                    <span>Ready to cook</span>
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="relative flex aspect-video w-full items-center justify-center bg-muted text-muted-foreground">
+                              <UtensilsCrossed className="size-8" />
+                              {isCompletedInPlan && (
+                                <div className="absolute top-2.5 left-2.5 z-10">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-background/95 backdrop-blur-xs px-2 py-0.5 rounded-full border border-emerald-500/40 shadow-xs">
+                                    <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                                    <span>Ready to cook</span>
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           )}
-                        </CardHeader>
-                        <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
-                          <Link href={`/recipes/${item.id}`} className="flex-1 min-w-0">
-                            <Button variant="outline" size="sm" className="w-full justify-between gap-1 text-xs">
-                              <span className="truncate">View</span>
-                              <ArrowRight className="size-3.5 shrink-0" />
-                            </Button>
-                          </Link>
-                          <AddToPlanDialog
-                            recipeId={item.id}
-                            recipeTitle={item.title}
-                            trigger={
+                          <CardHeader className="flex-1 p-4 pb-2">
+                            <CardTitle className="line-clamp-2 text-base font-semibold transition-colors group-hover:text-primary">
+                              {item.title}
+                            </CardTitle>
+                            {(item.category || item.area) && (
+                              <CardDescription className="text-xs">
+                                {[item.category, item.area].filter(Boolean).join(" • ")}
+                              </CardDescription>
+                            )}
+                          </CardHeader>
+                          <CardFooter className="flex items-center gap-1.5 p-4 pt-2">
+                            <Link href={`/recipes/${item.id}`} className="flex-1 min-w-0">
                               <Button
                                 variant="outline"
-                                size="icon-sm"
-                                title="Add to meal plan"
-                                aria-label={`Add ${item.title} to meal plan`}
+                                size="sm"
+                                className="group/btn w-full justify-between gap-1 text-xs hover:border-primary/40 hover:bg-primary/5"
                               >
-                                <CalendarPlus className="size-3.5 text-primary" />
+                                <span className="truncate">View</span>
+                                <ArrowRight className="size-3.5 shrink-0 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
                               </Button>
-                            }
-                          />
-                          <FavoriteButton
-                            recipeId={item.id}
-                            title={item.title}
-                            image={item.image}
-                            initialFavorite={favoriteIds.has(item.id)}
-                            onToggle={(isFav) => {
-                              setFavoriteIds((prev) => {
-                                const next = new Set(prev);
-                                if (isFav) next.add(item.id);
-                                else next.delete(item.id);
-                                return next;
-                              });
-                            }}
-                            size="icon-sm"
-                            variant="ghost"
-                          />
-                        </CardFooter>
-                      </Card>
-                    );
-                  })}
+                            </Link>
+                            <AddToPlanDialog
+                              recipeId={item.id}
+                              recipeTitle={item.title}
+                              trigger={
+                                <Button
+                                  variant="outline"
+                                  size="icon-sm"
+                                  title="Add to meal plan"
+                                  aria-label={`Add ${item.title} to meal plan`}
+                                  className="hover:border-primary/40 hover:bg-primary/5"
+                                >
+                                  <CalendarPlus className="size-3.5 text-primary" />
+                                </Button>
+                              }
+                            />
+                            <FavoriteButton
+                              recipeId={item.id}
+                              title={item.title}
+                              image={item.image}
+                              initialFavorite={favoriteIds.has(item.id)}
+                              onToggle={(isFav) => {
+                                setFavoriteIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (isFav) next.add(item.id);
+                                  else next.delete(item.id);
+                                  return next;
+                                });
+                              }}
+                              size="icon-sm"
+                              variant="ghost"
+                            />
+                          </CardFooter>
+                        </Card>
+                      );
+                    })}
                   </div>
 
-                  {/* Food Pagination Controls */}
-                  {totalFoodPages > 1 && (
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t mt-4">
-                      <p className="text-xs text-muted-foreground order-2 sm:order-1">
-                        Page <span className="font-semibold text-foreground">{currentPage}</span> of{" "}
-                        <span className="font-semibold text-foreground">{totalFoodPages}</span> ({totalFoodItems} recipes)
-                      </p>
-
-                      <div className="flex items-center gap-1.5 order-1 sm:order-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={currentPage <= 1}
-                          onClick={() => {
-                            setCurrentPage((p) => Math.max(1, p - 1));
-                            window.scrollTo({ top: 300, behavior: "smooth" });
-                          }}
-                          className="gap-1 text-xs h-8"
-                        >
-                          <ChevronLeft className="size-4" />
-                          <span>Previous</span>
-                        </Button>
-
-                        <div className="flex items-center gap-1">
-                          {Array.from({ length: totalFoodPages }, (_, i) => i + 1)
-                            .filter((p) => p === 1 || p === totalFoodPages || Math.abs(p - currentPage) <= 1)
-                            .map((page, idx, arr) => (
-                              <div key={page} className="flex items-center">
-                                {idx > 0 && page - arr[idx - 1] > 1 && (
-                                  <span className="px-1 text-xs text-muted-foreground">…</span>
-                                )}
-                                <Button
-                                  variant={page === currentPage ? "default" : "outline"}
-                                  size="sm"
-                                  className="size-8 p-0 text-xs"
-                                  onClick={() => {
-                                    setCurrentPage(page);
-                                    window.scrollTo({ top: 300, behavior: "smooth" });
-                                  }}
-                                >
-                                  {page}
-                                </Button>
-                              </div>
-                            ))}
-                        </div>
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={currentPage >= totalFoodPages}
-                          onClick={() => {
-                            setCurrentPage((p) => Math.min(totalFoodPages, p + 1));
-                            window.scrollTo({ top: 300, behavior: "smooth" });
-                          }}
-                          className="gap-1 text-xs h-8"
-                        >
-                          <span>Next</span>
-                          <ChevronRight className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
+                  <PaginationControls
+                    currentPage={currentPage}
+                    totalItems={totalFoodItems}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="recipes"
+                    onPageChange={setCurrentPage}
+                    scrollToTop={240}
+                  />
                 </>
               )}
             </div>
@@ -785,43 +745,25 @@ export default function RecipesPage() {
         </>
       )}
 
-      {/* ================= DRINKS TAB CONTENT (TheCocktailDB) ================= */}
+      {/* ================= DRINKS TAB CONTENT ================= */}
       {activeTab === "drinks" && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b pb-3">
-            <div>
-              <h2 className="text-xl font-semibold flex items-center gap-2">
-                <GlassWater className="size-5 text-blue-500" />
-                <span>Non-Alcoholic Mocktails & Refreshments</span>
-                {totalDrinkItems > 0 && (
-                  <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                    {totalDrinkItems} available
-                  </span>
-                )}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Served directly from TheCocktailDB API — perfect meal pairings without alcohol.
-              </p>
-            </div>
-            {totalDrinkPages > 1 && (
-              <p className="text-xs text-muted-foreground">
-                Showing{" "}
-                <span className="font-medium text-foreground">
-                  {Math.min(totalDrinkItems, (drinksPage - 1) * PAGE_SIZE + 1)}
-                </span>
-                –
-                <span className="font-medium text-foreground">
-                  {Math.min(totalDrinkItems, drinksPage * PAGE_SIZE)}
-                </span>{" "}
-                of <span className="font-medium text-foreground">{totalDrinkItems}</span>
-              </p>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <h2 className="text-xl font-semibold flex items-center gap-2">
+              <GlassWater className="size-5 text-blue-500" />
+              <span>Non-Alcoholic Mocktails &amp; Refreshments</span>
+              {totalDrinkItems > 0 && (
+                <Badge variant="secondary" className="text-xs font-medium">
+                  {totalDrinkItems} available
+                </Badge>
+              )}
+            </h2>
           </div>
 
           {drinksLoading ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Loader2 className="size-8 animate-spin text-primary mb-3" />
-              <p className="text-sm font-medium text-foreground">Fetching beverages from TheCocktailDB...</p>
+              <p className="text-sm font-medium text-foreground">Loading beverages...</p>
             </div>
           ) : !drinks || drinks.length === 0 ? (
             <Card className="border-dashed p-8 text-center">
@@ -839,7 +781,7 @@ export default function RecipesPage() {
                 {paginatedDrinks.map((drink) => (
                   <Card
                     key={drink.id}
-                    className="flex flex-col overflow-hidden transition-all hover:shadow-md border-border/80 group"
+                    className="flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30 border-border/80 group"
                   >
                     {drink.image ? (
                       <div className="relative aspect-video w-full overflow-hidden bg-muted">
@@ -848,7 +790,7 @@ export default function RecipesPage() {
                           alt={drink.name}
                           fill
                           sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-cover transition-transform group-hover:scale-105 duration-300"
+                          className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                           unoptimized
                         />
                       </div>
@@ -866,7 +808,7 @@ export default function RecipesPage() {
                           <span className="text-[10px] text-muted-foreground truncate">{drink.glass}</span>
                         )}
                       </div>
-                      <CardTitle className="line-clamp-2 text-base font-semibold">
+                      <CardTitle className="line-clamp-2 text-base font-semibold transition-colors group-hover:text-primary">
                         {drink.name}
                       </CardTitle>
                     </CardHeader>
@@ -875,10 +817,10 @@ export default function RecipesPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleOpenDrinkDetail(drink)}
-                        className="flex-1 justify-between gap-1 text-xs"
+                        className="group/btn flex-1 justify-between gap-1 text-xs hover:border-primary/40 hover:bg-primary/5"
                       >
                         <span>View Prep</span>
-                        <ArrowRight className="size-3.5 shrink-0" />
+                        <ArrowRight className="size-3.5 shrink-0 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
                       </Button>
                       <AddToPlanDialog
                         recipeId={`drink-${drink.id}`}
@@ -889,6 +831,7 @@ export default function RecipesPage() {
                             size="icon-sm"
                             title="Add to meal plan"
                             aria-label={`Add ${drink.name} to meal plan`}
+                            className="hover:border-primary/40 hover:bg-primary/5"
                           >
                             <CalendarPlus className="size-3.5 text-primary" />
                           </Button>
@@ -899,112 +842,24 @@ export default function RecipesPage() {
                 ))}
               </div>
 
-              {/* Drinks Pagination Controls */}
-              {totalDrinkPages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t mt-4">
-                  <p className="text-xs text-muted-foreground order-2 sm:order-1">
-                    Page <span className="font-semibold text-foreground">{drinksPage}</span> of{" "}
-                    <span className="font-semibold text-foreground">{totalDrinkPages}</span> ({totalDrinkItems} drinks)
-                  </p>
-
-                  <div className="flex items-center gap-1.5 order-1 sm:order-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={drinksPage <= 1}
-                      onClick={() => {
-                        setDrinksPage((p) => Math.max(1, p - 1));
-                        window.scrollTo({ top: 300, behavior: "smooth" });
-                      }}
-                      className="gap-1 text-xs h-8"
-                    >
-                      <ChevronLeft className="size-4" />
-                      <span>Previous</span>
-                    </Button>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={drinksPage >= totalDrinkPages}
-                      onClick={() => {
-                        setDrinksPage((p) => Math.min(totalDrinkPages, p + 1));
-                        window.scrollTo({ top: 300, behavior: "smooth" });
-                      }}
-                      className="gap-1 text-xs h-8"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <PaginationControls
+                currentPage={drinksPage}
+                totalItems={totalDrinkItems}
+                pageSize={PAGE_SIZE}
+                itemLabel="drinks"
+                onPageChange={setDrinksPage}
+                scrollToTop={240}
+              />
             </>
           )}
         </div>
       )}
 
-      {/* Drink Details Dialog */}
-      <Dialog open={viewingDrink !== null} onOpenChange={(o) => !o && setViewingDrink(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <GlassWater className="size-5 text-blue-500" />
-              <span>{viewingDrink?.name}</span>
-            </DialogTitle>
-            <DialogDescription>
-              {viewingDrink?.category || "Non-Alcoholic Beverage"} • {viewingDrink?.glass || "Highball glass"}
-            </DialogDescription>
-          </DialogHeader>
-
-          {drinkDetailLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="size-6 animate-spin text-primary" />
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              {viewingDrink?.image && (
-                <div className="relative aspect-video w-full rounded-lg overflow-hidden border">
-                  <Image
-                    src={viewingDrink.image}
-                    alt={viewingDrink.name}
-                    fill
-                    sizes="400px"
-                    className="object-cover"
-                    unoptimized
-                  />
-                </div>
-              )}
-
-              {viewingDrink?.instructions ? (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground uppercase">Preparation</Label>
-                  <p className="text-sm text-foreground bg-muted/40 p-3 rounded-lg leading-relaxed whitespace-pre-line">
-                    {viewingDrink.instructions}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Mix fresh ingredients with ice and garnish as desired.
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <AddToPlanDialog
-                  recipeId={`drink-${viewingDrink?.id}`}
-                  recipeTitle={viewingDrink?.name || "Drink"}
-                  onSuccess={() => setViewingDrink(null)}
-                  trigger={
-                    <Button size="sm" className="gap-2">
-                      <CalendarPlus className="size-4" />
-                      <span>Add to Planner</span>
-                    </Button>
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DrinkDetailDialog
+        drink={viewingDrink}
+        loading={drinkDetailLoading}
+        onClose={closeDrink}
+      />
     </main>
   );
 }

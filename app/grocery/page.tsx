@@ -15,6 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   ShoppingCart,
   ChevronLeft,
   ChevronRight,
@@ -32,6 +39,7 @@ import {
 import { toast } from "sonner";
 import { mondayOf, addDays } from "@/lib/dates";
 import { getIngredientMetadata, getIngredientImageUrl } from "@/lib/ingredient-metadata";
+import { PaginationControls } from "@/components/pagination-controls";
 
 type GroceryItem = {
   key: string;
@@ -78,6 +86,7 @@ function GroceryContent() {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [recipes, setRecipes] = useState<PlannedRecipe[]>([]);
   const [viewMode, setViewMode] = useState<"by-recipe" | "consolidated">("by-recipe");
+  const [selectedRecipeFilter, setSelectedRecipeFilter] = useState<string>("all");
   const [recipePage, setRecipePage] = useState(1);
   const [itemPage, setItemPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -94,6 +103,7 @@ function GroceryContent() {
         if (active) {
           setItems(data.items ?? []);
           setRecipes(data.recipes ?? []);
+          setSelectedRecipeFilter("all");
           setRecipePage(1);
           setItemPage(1);
         }
@@ -251,11 +261,43 @@ function GroceryContent() {
     recipePage * RECIPES_PER_PAGE
   );
 
+  // Map each ingredient key -> planned recipes that use it
+  const ingredientRecipesMap = new Map<
+    string,
+    Array<{ recipeId: string; title: string; measure: string }>
+  >();
+  for (const r of recipes) {
+    for (const ing of r.ingredients) {
+      const list = ingredientRecipesMap.get(ing.key) ?? [];
+      if (!list.some((entry) => entry.recipeId === r.recipeId)) {
+        list.push({
+          recipeId: r.recipeId,
+          title: r.title,
+          measure: ing.measure,
+        });
+      }
+      ingredientRecipesMap.set(ing.key, list);
+    }
+  }
+
+  const filteredConsolidatedItems =
+    selectedRecipeFilter === "all"
+      ? items
+      : items.filter((item) =>
+          (ingredientRecipesMap.get(item.key) ?? []).some(
+            (r) => r.recipeId === selectedRecipeFilter
+          )
+        );
+
   // Pagination for consolidated items
-  const totalItemPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
-  const paginatedItems = items.slice(
-    (itemPage - 1) * ITEMS_PER_PAGE,
-    itemPage * ITEMS_PER_PAGE
+  const safeItemTotalPages = Math.max(
+    1,
+    Math.ceil(filteredConsolidatedItems.length / ITEMS_PER_PAGE)
+  );
+  const safeItemPage = Math.min(itemPage, safeItemTotalPages);
+  const paginatedItems = filteredConsolidatedItems.slice(
+    (safeItemPage - 1) * ITEMS_PER_PAGE,
+    safeItemPage * ITEMS_PER_PAGE
   );
 
   return (
@@ -614,80 +656,145 @@ function GroceryContent() {
           {/* ================= VIEW 2: CONSOLIDATED CHECKLIST ================= */}
           {viewMode === "consolidated" && (
             <Card className="print:border-none print:shadow-none">
-              <CardHeader className="print:hidden">
-                <CardTitle className="text-lg flex items-center justify-between">
-                  <span>Consolidated Ingredients ({items.length})</span>
-                  {items.length > 0 && (
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {checkedCount} of {items.length} ticked off
-                    </span>
+              <CardHeader className="print:hidden space-y-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <span>Consolidated Ingredients ({filteredConsolidatedItems.length})</span>
+                      {items.length > 0 && (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {checkedCount} of {items.length} ticked off
+                        </span>
+                      )}
+                    </CardTitle>
+                    <CardDescription className="mt-1">
+                      Duplicates across recipes are combined, pantry items are subtracted, and each row shows which recipe(s) use it.
+                    </CardDescription>
+                  </div>
+
+                  {recipes.length > 1 && (
+                    <Select
+                      value={selectedRecipeFilter}
+                      onValueChange={(val) => {
+                        if (val) {
+                          setSelectedRecipeFilter(val);
+                          setItemPage(1);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full sm:w-56 h-8 text-xs">
+                        <SelectValue placeholder="Filter by recipe" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Planned Recipes ({recipes.length})</SelectItem>
+                        {recipes.map((r) => (
+                          <SelectItem key={r.recipeId} value={r.recipeId}>
+                            {r.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
-                </CardTitle>
-                <CardDescription>
-                  Duplicates across recipes are combined and pantry items are automatically subtracted.
-                </CardDescription>
+                </div>
               </CardHeader>
               <CardContent>
                 <ul className="divide-y rounded-lg border text-sm print:border-none overflow-hidden">
                   {paginatedItems.map((item) => {
                     const meta = getIngredientMetadata(item.name);
                     const imgUrl = getIngredientImageUrl(item.name);
+                    const usedIn = ingredientRecipesMap.get(item.key) ?? [];
 
                     return (
                       <li
                         key={item.key}
-                        className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 transition-colors ${
+                        className={`flex items-start justify-between gap-3 p-3 sm:p-3.5 transition-colors ${
                           item.checked ? "bg-muted/40 text-muted-foreground" : "hover:bg-muted/20"
                         }`}
                       >
-                        <label
-                          htmlFor={`item-${item.key}`}
-                          className="flex items-center gap-3 sm:gap-3.5 cursor-pointer flex-1 min-w-0"
-                        >
-                          <Checkbox
-                            id={`item-${item.key}`}
-                            checked={item.checked}
-                            onCheckedChange={(c) => handleToggleIngredientCheck(item.key, c === true)}
-                            className="print:border-black shrink-0"
-                          />
-
-                          {/* Ingredient Image Thumbnail */}
-                          <div className="relative size-11 sm:size-12 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center p-0.5">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={imgUrl}
-                              alt={item.name}
-                              className="size-full object-contain"
-                              loading="lazy"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = "none";
-                              }}
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <label
+                            htmlFor={`item-${item.key}`}
+                            className="flex items-center gap-3 sm:gap-3.5 cursor-pointer flex-1 min-w-0"
+                          >
+                            <Checkbox
+                              id={`item-${item.key}`}
+                              checked={item.checked}
+                              onCheckedChange={(c) => handleToggleIngredientCheck(item.key, c === true)}
+                              className="print:border-black shrink-0"
                             />
-                            <Package className="size-4 text-muted-foreground/40 absolute -z-10" />
-                          </div>
 
-                          {/* Name, Category Badge & Description */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span
-                                className={`font-semibold capitalize truncate ${
-                                  item.checked ? "line-through text-muted-foreground" : "text-foreground"
-                                }`}
-                              >
-                                {item.name}
-                              </span>
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
-                                {meta.category}
-                              </Badge>
+                            {/* Ingredient Image Thumbnail */}
+                            <div className="relative size-11 sm:size-12 shrink-0 rounded-md overflow-hidden bg-muted/60 border flex items-center justify-center p-0.5">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={imgUrl}
+                                alt={item.name}
+                                className="size-full object-contain"
+                                loading="lazy"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLElement).style.display = "none";
+                                }}
+                              />
+                              <Package className="size-4 text-muted-foreground/40 absolute -z-10" />
                             </div>
-                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                              {meta.description}
-                            </p>
-                          </div>
-                        </label>
+
+                            {/* Name, Category Badge & Description */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span
+                                  className={`font-semibold capitalize truncate ${
+                                    item.checked ? "line-through text-muted-foreground" : "text-foreground"
+                                  }`}
+                                >
+                                  {item.name}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+                                  {meta.category}
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                                {meta.description}
+                              </p>
+                            </div>
+                          </label>
+
+                          {/* Recipe Indicator Badges */}
+                          {usedIn.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-8">
+                              <span className="text-[10px] font-medium text-muted-foreground">
+                                Recipe:
+                              </span>
+                              {usedIn.map((rec) => (
+                                <Link
+                                  key={rec.recipeId}
+                                  href={`/recipes/${rec.recipeId}`}
+                                  title={
+                                    rec.measure
+                                      ? `${rec.title} (${rec.measure})`
+                                      : rec.title
+                                  }
+                                  className="print:no-underline"
+                                >
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] px-2 py-0 h-5 gap-1 font-medium hover:bg-primary/15 hover:text-primary transition-colors cursor-pointer"
+                                  >
+                                    <Utensils className="size-2.5 text-primary shrink-0" />
+                                    <span className="truncate max-w-[180px]">{rec.title}</span>
+                                    {rec.measure && (
+                                      <span className="text-muted-foreground font-mono text-[9px]">
+                                        ({rec.measure})
+                                      </span>
+                                    )}
+                                  </Badge>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
                         {item.quantity && (
-                          <span className="text-xs font-semibold shrink-0 bg-muted px-2.5 py-1 rounded-md text-foreground">
+                          <span className="text-xs font-semibold shrink-0 bg-muted px-2.5 py-1 rounded-md text-foreground mt-1">
                             {item.quantity}
                           </span>
                         )}
@@ -697,40 +804,15 @@ function GroceryContent() {
                 </ul>
 
                 {/* Items Pagination Controls */}
-                {totalItemPages > 1 && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 mt-2">
-                    <p className="text-xs text-muted-foreground">
-                      Showing items <span className="font-semibold text-foreground">{(itemPage - 1) * ITEMS_PER_PAGE + 1}</span>–
-                      <span className="font-semibold text-foreground">{Math.min(items.length, itemPage * ITEMS_PER_PAGE)}</span> of{" "}
-                      <span className="font-semibold text-foreground">{items.length}</span>
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={itemPage <= 1}
-                        onClick={() => setItemPage((p) => Math.max(1, p - 1))}
-                        className="gap-1 text-xs h-8"
-                      >
-                        <ChevronLeft className="size-4" />
-                        <span>Previous</span>
-                      </Button>
-                      <span className="text-xs px-2 font-medium">
-                        {itemPage} / {totalItemPages}
-                      </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={itemPage >= totalItemPages}
-                        onClick={() => setItemPage((p) => Math.min(totalItemPages, p + 1))}
-                        className="gap-1 text-xs h-8"
-                      >
-                        <span>Next</span>
-                        <ChevronRight className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                <div className="print:hidden">
+                  <PaginationControls
+                    currentPage={safeItemPage}
+                    totalItems={filteredConsolidatedItems.length}
+                    pageSize={ITEMS_PER_PAGE}
+                    itemLabel="items"
+                    onPageChange={setItemPage}
+                  />
+                </div>
               </CardContent>
 
               {items.length > 0 && checkedCount === items.length && (

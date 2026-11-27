@@ -111,15 +111,15 @@ export function FavoriteButton({
       size={size}
       onClick={handleClick}
       disabled={loading}
-      className={className}
+      className={`group/fav transition-all duration-200 hover:bg-destructive/10 hover:border-destructive/30 ${className ?? ""}`}
       aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
     >
       {loading ? (
         <Loader2 className="size-4 animate-spin" />
       ) : (
         <Heart
-          className={`size-4 ${
-            isFavorite ? "fill-destructive text-destructive" : "text-muted-foreground"
+          className={`size-4 transition-transform duration-200 group-hover/fav:scale-110 ${
+            isFavorite ? "fill-destructive text-destructive" : "text-muted-foreground group-hover/fav:text-destructive"
           }`}
         />
       )}

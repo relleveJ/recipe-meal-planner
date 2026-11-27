@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view nutrition summaries");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   const rawWeek = req.nextUrl.searchParams.get("week");

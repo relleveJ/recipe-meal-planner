@@ -350,7 +350,7 @@ function DashboardContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {/* ANALYTIC 1: Weekly Meals Planned Completion */}
-              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/30">
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-muted-foreground uppercase">1. Plan Completion</span>
@@ -377,7 +377,7 @@ function DashboardContent() {
               </Card>
 
               {/* ANALYTIC 2: Daily Calorie Goal Adherence */}
-              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/30">
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-muted-foreground uppercase">2. Calorie Intake</span>
@@ -415,7 +415,7 @@ function DashboardContent() {
 
 
               {/* ANALYTIC 3: Macronutrient Balance Distribution */}
-              <Card className="border-border/80 shadow-2xs flex flex-col justify-between">
+              <Card className="border-border/80 shadow-2xs flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/30">
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-muted-foreground uppercase">3. Macro Balance</span>

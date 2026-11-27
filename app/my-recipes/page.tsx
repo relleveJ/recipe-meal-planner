@@ -288,7 +288,7 @@ function MyRecipesContent() {
       ) : (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {recipes.map((recipe) => (
-            <Card key={recipe.id} className="overflow-hidden flex flex-col justify-between">
+            <Card key={recipe.id} className="group overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30">
               <div>
                 <div className="relative aspect-video w-full bg-muted overflow-hidden">
                   {recipe.photo_url ? (
@@ -297,7 +297,7 @@ function MyRecipesContent() {
                       alt={recipe.title}
                       fill
                       sizes="(max-width: 768px) 100vw, 33vw"
-                      className="object-cover transition-transform hover:scale-105"
+                      className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                       unoptimized
                     />
                   ) : (

@@ -23,6 +23,7 @@ import {
   AlertCircle,
   Loader2,
   ArrowLeft,
+  ArrowRight,
   Info,
   Edit2,
   ShieldAlert,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
+import { DrinkDetailDialog, useDrinkDetail } from "@/components/drink-detail-dialog";
 import { mondayOf } from "@/lib/dates";
 import { findAllergens } from "@/lib/diet";
 import type { Recipe } from "@/lib/services/themealdb";
@@ -52,6 +54,12 @@ function RecipeDetailContent({ params }: PageProps) {
   const [isCompletedInPlan, setIsCompletedInPlan] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const {
+    viewingDrink,
+    loading: drinkDetailLoading,
+    openDrink,
+    closeDrink,
+  } = useDrinkDetail();
 
   useEffect(() => {
     async function loadData() {
@@ -391,15 +399,17 @@ function RecipeDetailContent({ params }: PageProps) {
               <span>Suggested Drink Pairing</span>
             </CardTitle>
             <CardDescription>
-              Refreshing non-alcoholic drinks to complement this meal from TheCocktailDB.
+              Click any non-alcoholic drink to view preparation instructions and add it to your meal plan.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {drinks.map((drink) => (
-                <div
+                <button
                   key={drink.id}
-                  className="flex items-center gap-3 rounded-lg border bg-card p-3 shadow-xs"
+                  type="button"
+                  onClick={() => openDrink(drink)}
+                  className="group flex items-center gap-3 rounded-lg border bg-card p-3 text-left shadow-xs cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/40 hover:bg-muted/30"
                 >
                   {drink.image && (
                     <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
@@ -408,21 +418,35 @@ function RecipeDetailContent({ params }: PageProps) {
                         alt={drink.name}
                         fill
                         sizes="56px"
-                        className="object-cover"
+                        className="object-cover transition-transform duration-300 group-hover:scale-105"
                         unoptimized
                       />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{drink.name}</p>
-                    <p className="text-xs text-muted-foreground">Non-Alcoholic</p>
+                    <p className="truncate text-sm font-semibold transition-colors group-hover:text-primary">
+                      {drink.name}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>Non-Alcoholic</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-primary">
+                        <span>View Prep</span>
+                        <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </CardContent>
         </Card>
       )}
+
+      <DrinkDetailDialog
+        drink={viewingDrink}
+        loading={drinkDetailLoading}
+        onClose={closeDrink}
+      />
     </main>
   );
 }

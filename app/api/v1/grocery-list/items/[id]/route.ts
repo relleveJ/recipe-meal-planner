@@ -17,6 +17,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to check grocery items");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
   const { id } = await params;
   const itemKey = decodeURIComponent(id);

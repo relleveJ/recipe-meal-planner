@@ -116,7 +116,7 @@ const CORE_FEATURES = [
     icon: UtensilsCrossed,
     title: "Recipe Discovery & Custom Creations",
     description: "Explore 10,000+ recipes with real-time dietary filters (Vegan, Vegetarian, Pescatarian) or publish your own custom recipes with photo uploads.",
-    badge: "TheMealDB & Custom",
+    badge: "Recipes & Custom",
     href: "/recipes",
   },
   {
@@ -137,31 +137,33 @@ const CORE_FEATURES = [
     icon: Package,
     title: "Barcode Pantry Inventory",
     description: "Keep tabs on your kitchen stock with instant Open Food Facts barcode scanning or manual entry so you never double-buy ingredients.",
-    badge: "Barcode Scanner",
+    badge: "Barcode Lookup",
     href: "/pantry",
   },
   {
     icon: CloudSun,
     title: "Weather & Pantry Recipe Suggestions",
-    description: "Get real-time recipe ideas tailored to your local weather forecast (via Open-Meteo) or matched to ingredients in your pantry.",
-    badge: "Contextual AI",
+    description: "Get real-time recipe ideas tailored to your local weather forecast or matched directly to ingredients already in your pantry.",
+    badge: "Smart Suggestions",
     href: "/suggestions",
   },
   {
     icon: Mail,
     title: "Automated Sunday 8:00 AM PHT Email",
     description: "Receive your upcoming 7-day meal plan and ready-to-shop grocery checklist directly in your inbox via reliable Gmail SMTP delivery.",
-    badge: "Weekly Cron",
+    badge: "Weekly Digest",
     href: "/profile",
   },
 ];
 
 export default function Home() {
-  // Carousel State
+  // Featured Recipe Carousel State
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isRecipePaused, setIsRecipePaused] = useState(false);
 
   // Quote Carousel State
   const [activeQuote, setActiveQuote] = useState(0);
+  const [isQuotePaused, setIsQuotePaused] = useState(false);
 
   // Video Player State
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
@@ -179,35 +181,52 @@ export default function Home() {
     }
   }, []);
 
-  // Auto-advance Recipe Carousel every 5 seconds
+  // Auto-advance Recipe Carousel every 5 seconds unless paused
   useEffect(() => {
+    if (isRecipePaused) return;
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % FEATURED_RECIPES.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isRecipePaused]);
 
-  // Auto-advance Quote Carousel every 7 seconds
+  // Auto-advance Quote Carousel every 7 seconds unless paused
   useEffect(() => {
+    if (isQuotePaused) return;
     const timer = setInterval(() => {
       setActiveQuote((prev) => (prev + 1) % COOKING_QUOTES.length);
     }, 7000);
     return () => clearInterval(timer);
-  }, []);
-
-  const currentRecipe = FEATURED_RECIPES[activeSlide];
-  const currentQuoteItem = COOKING_QUOTES[activeQuote];
+  }, [isQuotePaused]);
 
   return (
     <div className="flex flex-col min-h-screen">
       {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-primary/5 via-background to-background py-16 sm:py-24 border-b">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-col items-center text-center space-y-6 max-w-3xl mx-auto">
+      <section className="relative overflow-hidden bg-gradient-to-b from-primary/8 via-background to-background py-16 sm:py-24 border-b">
+        {/* Ambient Decorative Glows */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-72 w-[42rem] rounded-full bg-primary/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-0 h-56 w-56 rounded-full bg-orange-500/10 blur-3xl"
+        />
+
+        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col items-center text-center space-y-6 max-w-3xl mx-auto animate-fade-in-up">
+            <Badge
+              variant="outline"
+              className="gap-1.5 px-3 py-1 text-xs font-medium bg-background/80 backdrop-blur-xs border-primary/25 shadow-2xs"
+            >
+              <Sparkles className="size-3.5 text-primary" />
+              <span>All-in-One Culinary &amp; Nutrition Workspace</span>
+            </Badge>
+
             {/* Main Headline */}
-            <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl text-foreground">
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl text-foreground leading-[1.1]">
               Cook smarter. Eat healthier.{" "}
-              <span className="bg-gradient-to-r from-primary to-orange-600 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-primary via-orange-500 to-amber-500 bg-clip-text text-transparent">
                 Save time every week.
               </span>
             </h1>
@@ -220,17 +239,40 @@ export default function Home() {
             {/* Hero Action Buttons */}
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link href="/recipes">
-                <Button size="lg" className="gap-2 shadow-sm font-semibold h-11 px-6">
-                  <UtensilsCrossed className="size-4" />
+                <Button size="lg" className="group gap-2 shadow-sm font-semibold h-11 px-6 hover:shadow-md">
+                  <UtensilsCrossed className="size-4 transition-transform duration-200 group-hover:rotate-6" />
                   <span>Explore Recipes</span>
+                  <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>
               </Link>
               <Link href="/planner">
-                <Button size="lg" variant="outline" className="gap-2 font-semibold h-11 px-6">
-                  <Calendar className="size-4 text-primary" />
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="group gap-2 font-semibold h-11 px-6 hover:border-primary/40 hover:bg-primary/5"
+                >
+                  <Calendar className="size-4 text-primary transition-transform duration-200 group-hover:scale-110" />
                   <span>Weekly Planner</span>
                 </Button>
               </Link>
+            </div>
+
+            {/* Quick Workflow Highlights */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-3 text-xs text-muted-foreground">
+              {[
+                { icon: UtensilsCrossed, label: "Recipe Discovery" },
+                { icon: Calendar, label: "7-Day Grid" },
+                { icon: Package, label: "Barcode Pantry" },
+                { icon: ShoppingCart, label: "Smart Grocery List" },
+              ].map(({ icon: Icon, label }) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 shadow-2xs transition-colors hover:border-primary/40 hover:text-foreground"
+                >
+                  <Icon className="size-3 text-primary" />
+                  <span>{label}</span>
+                </span>
+              ))}
             </div>
           </div>
         </div>
@@ -238,7 +280,12 @@ export default function Home() {
 
       {/* 2. INTERACTIVE FEATURED RECIPES CAROUSEL */}
       <section className="py-14 sm:py-20 bg-muted/20 border-b">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
+        <div
+          className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6"
+          onMouseEnter={() => setIsRecipePaused(true)}
+          onMouseLeave={() => setIsRecipePaused(false)}
+        >
+          {/* Section Header + Carousel Controls */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider">
@@ -253,8 +300,21 @@ export default function Home() {
               </p>
             </div>
 
-            {/* Carousel Controls */}
-            <div className="flex items-center gap-2">
+            {/* Controls */}
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <span className="text-xs font-mono text-muted-foreground mr-1 tabular-nums">
+                {String(activeSlide + 1).padStart(2, "0")} / {String(FEATURED_RECIPES.length).padStart(2, "0")}
+              </span>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setIsRecipePaused((p) => !p)}
+                aria-label={isRecipePaused ? "Resume auto-slide" : "Pause auto-slide"}
+                title={isRecipePaused ? "Resume auto-slide" : "Pause auto-slide"}
+                className="hover:border-primary/40"
+              >
+                {isRecipePaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+              </Button>
               <Button
                 variant="outline"
                 size="icon-sm"
@@ -264,103 +324,155 @@ export default function Home() {
                   )
                 }
                 aria-label="Previous recipe"
+                className="group hover:border-primary/40"
               >
-                <ChevronLeft className="size-4" />
+                <ChevronLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
               </Button>
-              <div className="flex items-center gap-1 px-1">
-                {FEATURED_RECIPES.map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActiveSlide(idx)}
-                    className={`size-2 rounded-full transition-all ${
-                      idx === activeSlide ? "w-6 bg-primary" : "bg-muted-foreground/30 hover:bg-muted-foreground"
-                    }`}
-                    aria-label={`Go to slide ${idx + 1}`}
-                  />
-                ))}
-              </div>
               <Button
                 variant="outline"
                 size="icon-sm"
                 onClick={() => setActiveSlide((prev) => (prev + 1) % FEATURED_RECIPES.length)}
                 aria-label="Next recipe"
+                className="group hover:border-primary/40"
               >
-                <ChevronRight className="size-4" />
+                <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Button>
             </div>
           </div>
 
-          {/* Active Carousel Card */}
-          <div className="overflow-hidden rounded-2xl border bg-card shadow-sm transition-all">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-0">
-              {/* Recipe Image */}
-              <div className="relative md:col-span-7 h-64 sm:h-80 md:h-auto min-h-[300px] overflow-hidden bg-muted">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={currentRecipe.image}
-                  alt={currentRecipe.title}
-                  className="size-full object-cover transition-transform duration-700 hover:scale-105"
-                  loading="eager"
-                />
-                <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-                  <Badge className="bg-background/90 text-foreground backdrop-blur-xs font-semibold shadow-2xs border">
-                    {currentRecipe.category}
-                  </Badge>
-                  <Badge variant="secondary" className="font-medium">
-                    {currentRecipe.cuisine}
-                  </Badge>
-                </div>
-              </div>
+          {/* Sliding Carousel Viewport */}
+          <div className="relative overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow duration-300 hover:shadow-md">
+            <div
+              className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+            >
+              {FEATURED_RECIPES.map((recipe, idx) => (
+                <div key={recipe.id} className="w-full shrink-0">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-0 md:min-h-[380px]">
+                    {/* Recipe Image */}
+                    <div className="relative md:col-span-7 h-64 sm:h-80 md:h-auto overflow-hidden bg-muted group">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={recipe.image}
+                        alt={recipe.title}
+                        className={`size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 ${
+                          idx === activeSlide ? "scale-100" : "scale-105"
+                        }`}
+                        loading={idx === 0 ? "eager" : "lazy"}
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
+                      <div className="absolute top-4 left-4 flex flex-wrap gap-2">
+                        <Badge className="bg-background/95 text-foreground backdrop-blur-xs font-semibold shadow-2xs border">
+                          {recipe.category}
+                        </Badge>
+                        <Badge variant="secondary" className="font-medium bg-background/85 backdrop-blur-xs">
+                          {recipe.cuisine}
+                        </Badge>
+                      </div>
+                    </div>
 
-              {/* Recipe Details */}
-              <div className="md:col-span-5 p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-                    <span className="flex items-center gap-1">
-                      <Clock className="size-3.5 text-primary" />
-                      {currentRecipe.prepTime}
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1 font-semibold text-foreground">
-                      <Flame className="size-3.5 text-orange-500" />
-                      {currentRecipe.calories}
-                    </span>
+                    {/* Recipe Details */}
+                    <div className="md:col-span-5 p-6 sm:p-8 flex flex-col justify-between space-y-6 bg-card">
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5">
+                            <Clock className="size-3.5 text-primary" />
+                            {recipe.prepTime}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2.5 py-0.5 font-semibold text-foreground">
+                            <Flame className="size-3.5 text-orange-500" />
+                            {recipe.calories}
+                          </span>
+                        </div>
+
+                        <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                          {recipe.title}
+                        </h3>
+
+                        <p className="text-sm text-muted-foreground leading-relaxed">
+                          {recipe.description}
+                        </p>
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {recipe.tags.map((tag) => (
+                            <Badge key={tag} variant="outline" className="text-xs font-normal">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 pt-4 border-t">
+                        <Link href={`/recipes/${recipe.id}`} className="flex-1">
+                          <Button className="group/cta w-full gap-2 shadow-2xs hover:shadow-sm">
+                            <span>View Full Recipe &amp; Prep</span>
+                            <ArrowRight className="size-4 transition-transform duration-200 group-hover/cta:translate-x-1" />
+                          </Button>
+                        </Link>
+                        <Link href="/planner">
+                          <Button variant="outline" className="gap-1.5 hover:border-primary/40 hover:bg-primary/5">
+                            <Calendar className="size-4 text-primary" />
+                            <span>Plan</span>
+                          </Button>
+                        </Link>
+                      </div>
+                    </div>
                   </div>
-
-                  <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                    {currentRecipe.title}
-                  </h3>
-
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {currentRecipe.description}
-                  </p>
-
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {currentRecipe.tags.map((tag) => (
-                      <Badge key={tag} variant="outline" className="text-xs font-normal">
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
                 </div>
-
-                <div className="flex items-center gap-3 pt-4 border-t">
-                  <Link href={`/recipes/${currentRecipe.id}`} className="flex-1">
-                    <Button className="w-full gap-2 shadow-2xs">
-                      <span>View Full Recipe & Prep</span>
-                      <ArrowRight className="size-4" />
-                    </Button>
-                  </Link>
-                  <Link href="/planner">
-                    <Button variant="outline" className="gap-1.5">
-                      <Calendar className="size-4 text-primary" />
-                      <span>Plan</span>
-                    </Button>
-                  </Link>
-                </div>
-              </div>
+              ))}
             </div>
+
+            {/* Subtle Auto-Advance Progress Bar */}
+            {!isRecipePaused && (
+              <div className="absolute bottom-0 inset-x-0 h-0.5 bg-muted/60 overflow-hidden">
+                <div
+                  key={activeSlide}
+                  className="h-full w-full bg-primary animate-slide-progress"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Interactive Slide Thumbnails Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {FEATURED_RECIPES.map((recipe, idx) => {
+              const isActive = idx === activeSlide;
+              return (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Show ${recipe.title}`}
+                  className={`group flex items-center gap-2.5 rounded-xl border p-2 text-left cursor-pointer transition-all duration-200 ${
+                    isActive
+                      ? "border-primary bg-card shadow-sm ring-1 ring-primary/20 -translate-y-0.5"
+                      : "border-border/70 bg-background/70 hover:bg-card hover:border-primary/40 hover:-translate-y-0.5"
+                  }`}
+                >
+                  <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={recipe.image}
+                      alt={recipe.title}
+                      className="size-full object-cover transition-transform duration-300 group-hover:scale-110"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`truncate text-xs font-semibold transition-colors ${
+                        isActive ? "text-primary" : "text-foreground group-hover:text-primary"
+                      }`}
+                    >
+                      {recipe.title}
+                    </p>
+                    <p className="truncate text-[10px] text-muted-foreground">
+                      {recipe.cuisine} • {recipe.prepTime}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -371,11 +483,11 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* Video Player Card */}
             <div className="lg:col-span-7">
-              <div className="relative rounded-2xl overflow-hidden border bg-black shadow-md aspect-video group">
+              <div className="relative rounded-2xl overflow-hidden border bg-black shadow-md aspect-video group transition-shadow duration-300 hover:shadow-xl">
                 <video
                   ref={videoRef}
                   poster="https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1200&q=80"
-                  className="size-full object-cover"
+                  className="size-full object-cover transition-transform duration-700 group-hover:scale-[1.02]"
                   autoPlay
                   loop
                   muted={isVideoMuted}
@@ -407,9 +519,9 @@ export default function Home() {
                         videoRef.current.play().then(() => setIsVideoPlaying(true)).catch(() => {});
                       }
                     }}
-                    className="absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer z-20"
+                    className="absolute inset-0 flex items-center justify-center bg-black/40 cursor-pointer z-20 animate-in fade-in duration-200"
                   >
-                    <div className="size-16 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
+                    <div className="size-16 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center shadow-lg hover:scale-110 transition-transform duration-200">
                       <Play className="size-8 ml-1" />
                     </div>
                   </div>
@@ -420,7 +532,7 @@ export default function Home() {
                   <div className="flex items-center justify-between pointer-events-auto">
                     <Badge className="bg-primary/90 text-primary-foreground font-semibold text-xs gap-1.5 shadow-2xs">
                       <Sparkles className="size-3" />
-                      <span>Culinary Technique & Kitchen Artistry</span>
+                      <span>Culinary Technique &amp; Kitchen Artistry</span>
                     </Badge>
                     <button
                       type="button"
@@ -430,7 +542,7 @@ export default function Home() {
                           setIsVideoMuted(videoRef.current.muted);
                         }
                       }}
-                      className="size-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/90 transition-colors"
+                      className="size-8 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer hover:bg-black/90 hover:scale-105 transition-all duration-200"
                       aria-label={isVideoMuted ? "Unmute video" : "Mute video"}
                     >
                       {isVideoMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
@@ -440,7 +552,7 @@ export default function Home() {
                   <div className="flex items-end justify-between pointer-events-auto">
                     <div>
                       <p className="text-white font-bold text-base sm:text-lg">
-                        Master the Heat: Searing, Glazing, & Layering
+                        Master the Heat: Searing, Glazing, &amp; Layering
                       </p>
                       <p className="text-white/80 text-xs mt-0.5">
                         High-heat caramelization locks in deep culinary flavor for balanced dinners.
@@ -458,7 +570,7 @@ export default function Home() {
                           }
                         }
                       }}
-                      className="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-105 transition-transform shadow-md"
+                      className="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center cursor-pointer hover:scale-110 hover:bg-primary/90 transition-all duration-200 shadow-md"
                       aria-label={isVideoPlaying ? "Pause video" : "Play video"}
                     >
                       {isVideoPlaying ? <Pause className="size-5" /> : <Play className="size-5 ml-0.5" />}
@@ -482,9 +594,9 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="space-y-3.5">
-                <div className="flex items-start gap-3 p-3 rounded-lg border bg-card">
-                  <div className="size-8 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+              <div className="space-y-3">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-primary/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                  <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <ChefHat className="size-4" />
                   </div>
                   <div>
@@ -495,8 +607,8 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-lg border bg-card">
-                  <div className="size-8 rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-orange-500/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                  <div className="size-8 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <Flame className="size-4" />
                   </div>
                   <div>
@@ -507,8 +619,8 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-lg border bg-card">
-                  <div className="size-8 rounded-md bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-green-500/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                  <div className="size-8 rounded-lg bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <Salad className="size-4" />
                   </div>
                   <div>
@@ -521,9 +633,9 @@ export default function Home() {
               </div>
 
               <Link href="/recipes" className="inline-block">
-                <Button variant="outline" className="gap-2 text-xs">
+                <Button variant="outline" className="group gap-2 text-xs hover:border-primary/40 hover:bg-primary/5">
                   <span>Browse Recipe Techniques</span>
-                  <ArrowRight className="size-3.5" />
+                  <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>
               </Link>
             </div>
@@ -532,28 +644,70 @@ export default function Home() {
       </section>
 
       {/* 4. INSPIRATIONAL COOKING QUOTES CAROUSEL */}
-      <section className="py-12 bg-muted/40 border-b">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-4">
-          <Quote className="size-8 mx-auto text-primary opacity-60" />
+      <section
+        className="py-12 sm:py-14 bg-muted/40 border-b"
+        onMouseEnter={() => setIsQuotePaused(true)}
+        onMouseLeave={() => setIsQuotePaused(false)}
+      >
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
+          <Quote className="size-8 mx-auto text-primary/70" />
 
-          <div className="min-h-[100px] flex flex-col items-center justify-center space-y-2">
-            <blockquote className="text-lg sm:text-xl font-medium italic text-foreground max-w-2xl">
-              &ldquo;{currentQuoteItem.quote}&rdquo;
-            </blockquote>
-            <p className="text-xs font-semibold text-primary">
-              — {currentQuoteItem.author},{" "}
-              <span className="font-normal text-muted-foreground">{currentQuoteItem.role}</span>
-            </p>
+          <div className="relative flex items-center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() =>
+                setActiveQuote((prev) => (prev - 1 + COOKING_QUOTES.length) % COOKING_QUOTES.length)
+              }
+              aria-label="Previous quote"
+              className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+
+            <div className="overflow-hidden flex-1">
+              <div
+                className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ transform: `translateX(-${activeQuote * 100}%)` }}
+              >
+                {COOKING_QUOTES.map((item) => (
+                  <div
+                    key={item.author}
+                    className="w-full shrink-0 min-h-[96px] flex flex-col items-center justify-center space-y-2 px-4"
+                  >
+                    <blockquote className="text-lg sm:text-xl font-medium italic text-foreground max-w-2xl leading-relaxed">
+                      &ldquo;{item.quote}&rdquo;
+                    </blockquote>
+                    <p className="text-xs font-semibold text-primary">
+                      — {item.author},{" "}
+                      <span className="font-normal text-muted-foreground">{item.role}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setActiveQuote((prev) => (prev + 1) % COOKING_QUOTES.length)}
+              aria-label="Next quote"
+              className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className="size-4" />
+            </Button>
           </div>
 
-          <div className="flex items-center justify-center gap-1.5 pt-2">
+          <div className="flex items-center justify-center gap-1.5">
             {COOKING_QUOTES.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => setActiveQuote(idx)}
-                className={`size-2 rounded-full transition-all ${
-                  idx === activeQuote ? "w-5 bg-primary" : "bg-muted-foreground/30 hover:bg-muted-foreground"
+                className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${
+                  idx === activeQuote
+                    ? "w-6 bg-primary"
+                    : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/70"
                 }`}
                 aria-label={`Show quote ${idx + 1}`}
               />
@@ -578,14 +732,17 @@ export default function Home() {
             {CORE_FEATURES.map((feat) => {
               const Icon = feat.icon;
               return (
-                <Link key={feat.title} href={feat.href} className="group">
-                  <Card className="flex flex-col justify-between h-full hover:shadow-md transition-all border-border/80 group-hover:border-primary/50">
+                <Link key={feat.title} href={feat.href} className="group block">
+                  <Card className="flex flex-col justify-between h-full border-border/80 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg hover:border-primary/40">
                     <CardHeader className="p-5 pb-3 space-y-3">
                       <div className="flex items-center justify-between">
-                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors shadow-2xs">
+                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-110 group-hover:rotate-3 shadow-2xs">
                           <Icon className="size-5" />
                         </div>
-                        <Badge variant="secondary" className="text-[11px] font-medium">
+                        <Badge
+                          variant="secondary"
+                          className="text-[11px] font-medium transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                        >
                           {feat.badge}
                         </Badge>
                       </div>
@@ -599,7 +756,7 @@ export default function Home() {
                     <div className="p-5 pt-0">
                       <div className="flex items-center text-xs font-medium text-primary gap-1">
                         <span>Explore</span>
-                        <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
+                        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-1.5" />
                       </div>
                     </div>
                   </Card>
@@ -611,8 +768,12 @@ export default function Home() {
       </section>
 
       {/* 6. CALL TO ACTION BANNER */}
-      <section className="py-16 sm:py-20 bg-gradient-to-r from-primary/10 via-primary/5 to-background">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
+      <section className="relative overflow-hidden py-16 sm:py-20 bg-gradient-to-r from-primary/10 via-primary/5 to-background">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
+        />
+        <div className="relative mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
             Ready to plan this week&apos;s culinary journey?
           </h2>
@@ -621,9 +782,10 @@ export default function Home() {
           </p>
           <div className="pt-2">
             <Link href="/planner">
-              <Button size="lg" className="gap-2 font-semibold shadow-sm px-7">
-                <Calendar className="size-4" />
+              <Button size="lg" className="group gap-2 font-semibold shadow-sm px-7 hover:shadow-md">
+                <Calendar className="size-4 transition-transform duration-200 group-hover:scale-110" />
                 <span>Get Started with Weekly Planner</span>
+                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Button>
             </Link>
           </div>

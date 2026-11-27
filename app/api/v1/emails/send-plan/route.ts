@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to email your plan");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
 
   // The recipient is ALWAYS the signed-in user's own email (user.email); never read it from request

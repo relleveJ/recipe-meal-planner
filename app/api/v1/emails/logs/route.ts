@@ -8,6 +8,7 @@ export async function GET() {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to view email history");
   }
+  if (auth instanceof Response) return auth;
   const { supabase } = auth;
 
   try {

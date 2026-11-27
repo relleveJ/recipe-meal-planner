@@ -20,6 +20,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to modify meal plans");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
   const { id } = await params;
 
@@ -126,6 +127,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   if (!auth) {
     return errorResponse(401, "UNAUTHORIZED", "You must be signed in to remove meal plan items");
   }
+  if (auth instanceof Response) return auth;
   const { user, supabase } = auth;
   const { id } = await params;
 

@@ -13,12 +13,12 @@ export async function GET(req: NextRequest) {
 
   try {
     if (id) {
-      const drink = await cached(`drink:id:${id}`, 24 * 60 * 60, () => getDrinkById(id));
+      const drink = await cached(`drink:v2:id:${id}`, 24 * 60 * 60, () => getDrinkById(id));
       return NextResponse.json({ drink });
     }
 
     if (q) {
-      const results = await cached(`drinks:q:${q.toLowerCase()}`, 24 * 60 * 60, () => searchDrinks(q));
+      const results = await cached(`drinks:v2:q:${q.toLowerCase()}`, 24 * 60 * 60, () => searchDrinks(q));
       return NextResponse.json({ drinks: results });
     }
 

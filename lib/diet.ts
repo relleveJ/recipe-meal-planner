@@ -134,3 +134,42 @@ export function findAllergens(
 
   return results;
 }
+
+const OFF_ALLERGEN_ALIASES: Record<string, string[]> = {
+  peanut: ["peanut", "peanuts"],
+  "tree nut": ["nuts", "tree nut", "tree-nuts", "almond", "hazelnut", "walnut", "cashew", "pistachio", "pecan"],
+  milk: ["milk", "dairy", "lactose"],
+  egg: ["egg", "eggs"],
+  "wheat/gluten": ["gluten", "wheat", "barley", "rye", "oats"],
+  soy: ["soy", "soybeans", "soya"],
+  fish: ["fish"],
+  shellfish: ["crustaceans", "molluscs", "shellfish", "shrimp", "crab", "lobster"],
+  sesame: ["sesame", "sesame-seeds", "sesame seeds"],
+};
+
+/**
+ * Matches a packaged product's Open Food Facts allergen tags and title against the user's saved allergens.
+ */
+export function findProductAllergens(
+  product: { name: string; allergens?: string[] },
+  userAllergens: string[]
+): string[] {
+  if (!userAllergens || userAllergens.length === 0) return [];
+
+  const tagText = (product.allergens ?? []).join(" ").toLowerCase();
+  const matched: string[] = [];
+
+  for (const allergen of userAllergens) {
+    const aliases = OFF_ALLERGEN_ALIASES[allergen] ?? [allergen];
+    const keywords = ALLERGEN_KEYWORDS[allergen] ?? [];
+
+    const hitByTag = aliases.some((alias) => tagText.includes(alias));
+    const hitByName = containsKeyword(product.name, keywords);
+
+    if (hitByTag || hitByName) {
+      matched.push(allergen);
+    }
+  }
+
+  return matched;
+}
