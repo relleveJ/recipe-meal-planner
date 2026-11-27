@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -149,11 +150,15 @@ function PantryContent() {
   // Quick Staple Adding State
   const [quickAdding, setQuickAdding] = useState<string | null>(null);
 
-  // Edit Modal State
+  // Edit & Delete Modal State
   const [editingItem, setEditingItem] = useState<PantryItem | null>(null);
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<PantryItem | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refreshItems = useCallback(() => {
@@ -535,16 +540,18 @@ function PantryContent() {
     }
   }
 
-  // Handle Delete
-  async function handleDelete(id: string, name: string) {
+  // Confirm Single Delete
+  async function confirmSingleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/v1/pantry/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/v1/pantry/${encodeURIComponent(deleteTarget.id)}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete item");
-      toast.success(`Removed "${name}" from pantry`);
+      toast.success(`Removed "${deleteTarget.name}" from pantry`);
       setItems((prev) => {
-        const next = prev.filter((i) => i.id !== id);
+        const next = prev.filter((i) => i.id !== deleteTarget.id);
         const filteredLen = next.filter((i) =>
           i.name.toLowerCase().includes(searchFilter.trim().toLowerCase())
         ).length;
@@ -552,9 +559,52 @@ function PantryContent() {
         setCurrentPage((p) => Math.min(p, maxPage));
         return next;
       });
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deleteTarget.id);
+        return next;
+      });
+      setDeleteTarget(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete item";
       toast.error(msg);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // Confirm Bulk Delete
+  async function confirmBulkDelete() {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+
+    setDeleting(true);
+    try {
+      const results = await Promise.all(
+        ids.map((id) =>
+          fetch(`/api/v1/pantry/${encodeURIComponent(id)}`, { method: "DELETE" })
+        )
+      );
+      const removedSet = new Set(ids.filter((_, idx) => results[idx].ok));
+      if (removedSet.size === 0) throw new Error("Failed to delete selected items");
+
+      setItems((prev) => {
+        const next = prev.filter((i) => !removedSet.has(i.id));
+        const filteredLen = next.filter((i) =>
+          i.name.toLowerCase().includes(searchFilter.trim().toLowerCase())
+        ).length;
+        const maxPage = Math.max(1, Math.ceil(filteredLen / PANTRY_PAGE_SIZE));
+        setCurrentPage((p) => Math.min(p, maxPage));
+        return next;
+      });
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      toast.success(`Removed ${removedSet.size} pantry item${removedSet.size === 1 ? "" : "s"}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to delete selected items";
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -568,6 +618,34 @@ function PantryContent() {
     (safePage - 1) * PANTRY_PAGE_SIZE,
     safePage * PANTRY_PAGE_SIZE
   );
+
+  const allFilteredSelected =
+    filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id));
+
+  function toggleSelectAllFiltered() {
+    if (allFilteredSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredItems) next.delete(item.id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredItems) next.add(item.id);
+        return next;
+      });
+    }
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const existingItemNames = new Set(items.map((i) => i.name.trim().toLowerCase()));
   const matchedProfileAllergens = previewProduct
@@ -1145,57 +1223,96 @@ function PantryContent() {
               </div>
             ) : (
               <>
-                <div className="divide-y rounded-lg border text-sm overflow-hidden">
-                  {paginatedItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="group flex items-center justify-between p-3.5 transition-colors duration-150 hover:bg-muted/40"
+                {/* Select All & Bulk Delete Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3.5 py-2 mb-3 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer select-none font-medium">
+                    <Checkbox
+                      checked={allFilteredSelected}
+                      onCheckedChange={toggleSelectAllFiltered}
+                      aria-label="Select all pantry items"
+                    />
+                    <span>
+                      Select All ({filteredItems.filter((i) => selectedIds.has(i.id)).length} of{" "}
+                      {filteredItems.length})
+                    </span>
+                  </label>
+                  {selectedIds.size > 0 && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="xs"
+                      onClick={() => setBulkDeleteOpen(true)}
+                      className="gap-1"
                     >
-                      <div className="min-w-0 flex-1 pr-4">
-                        <p className="font-semibold text-foreground truncate transition-colors group-hover:text-primary">
-                          {item.name}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-1">
-                          {item.quantity && (
-                            <Badge variant="secondary" className="text-[11px] font-normal px-2 py-0 h-5">
-                              Qty: {item.quantity}
-                            </Badge>
-                          )}
-                          {item.barcode && (
-                            <span className="font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded border">
-                              UPC: {item.barcode}
-                            </span>
-                          )}
+                      <Trash2 className="size-3.5" />
+                      <span>Delete Selected ({selectedIds.size})</span>
+                    </Button>
+                  )}
+                </div>
+
+                <div className="divide-y rounded-lg border text-sm overflow-hidden">
+                  {paginatedItems.map((item) => {
+                    const isSelected = selectedIds.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`group flex items-center justify-between p-3.5 transition-colors duration-150 ${
+                          isSelected ? "bg-primary/5" : "hover:bg-muted/40"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1 pr-4">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => toggleSelectOne(item.id)}
+                            aria-label={`Select ${item.name}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-foreground truncate transition-colors group-hover:text-primary">
+                              {item.name}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-1">
+                              {item.quantity && (
+                                <Badge variant="secondary" className="text-[11px] font-normal px-2 py-0 h-5">
+                                  Qty: {item.quantity}
+                                </Badge>
+                              )}
+                              {item.barcode && (
+                                <span className="font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded border">
+                                  UPC: {item.barcode}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => {
+                              setEditingItem(item);
+                              setEditName(item.name);
+                              setEditQuantity(item.quantity ?? "");
+                            }}
+                            title="Edit item"
+                            aria-label={`Edit ${item.name}`}
+                            className="hover:bg-primary/10 hover:text-primary"
+                          >
+                            <Edit2 className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => setDeleteTarget(item)}
+                            title="Delete item"
+                            aria-label={`Delete ${item.name}`}
+                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => {
-                            setEditingItem(item);
-                            setEditName(item.name);
-                            setEditQuantity(item.quantity ?? "");
-                          }}
-                          title="Edit item"
-                          aria-label={`Edit ${item.name}`}
-                          className="hover:bg-primary/10 hover:text-primary"
-                        >
-                          <Edit2 className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => handleDelete(item.id, item.name)}
-                          title="Delete item"
-                          aria-label={`Delete ${item.name}`}
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <PaginationControls
@@ -1244,6 +1361,82 @@ function PantryContent() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setScannerOpen(false)}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Single Delete Warning Dialog */}
+      <Dialog open={deleteTarget !== null} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Remove Pantry Item?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Warning: Removing &quot;{deleteTarget?.name}&quot; from your pantry means it will no longer be subtracted from your weekly grocery list.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmSingleDelete}
+              disabled={deleting}
+              className="gap-2"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Removing...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Delete Item</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Warning Dialog */}
+      <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Delete {selectedIds.size} Selected Pantry Items?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Warning: This will permanently remove {selectedIds.size} item{selectedIds.size === 1 ? "" : "s"} from your pantry inventory and update your grocery list calculations.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button variant="outline" onClick={() => setBulkDeleteOpen(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBulkDelete}
+              disabled={deleting}
+              className="gap-2"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Deleting...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Confirm Delete ({selectedIds.size})</span>
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

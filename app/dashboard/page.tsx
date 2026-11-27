@@ -31,6 +31,10 @@ import {
   TrendingUp,
   AlertTriangle,
   CheckCircle2,
+  Sunrise,
+  Sun,
+  Moon,
+  Coffee,
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
@@ -42,6 +46,8 @@ type MealItem = {
   recipe_id: string;
   recipe_title: string;
   servings: number;
+  image?: string | null;
+  description?: string | null;
 };
 
 type NutritionSummary = {
@@ -53,10 +59,10 @@ type NutritionSummary = {
 };
 
 const SLOTS = [
-  { value: "breakfast", label: "Breakfast" },
-  { value: "lunch", label: "Lunch" },
-  { value: "dinner", label: "Dinner" },
-  { value: "snack", label: "Snack" },
+  { value: "breakfast", label: "Breakfast", icon: Sunrise, color: "text-amber-500" },
+  { value: "lunch", label: "Lunch", icon: Sun, color: "text-orange-500" },
+  { value: "dinner", label: "Dinner", icon: Moon, color: "text-indigo-500" },
+  { value: "snack", label: "Snack", icon: Coffee, color: "text-pink-500" },
 ] as const;
 
 function getTodayString(): string {
@@ -90,6 +96,7 @@ function DashboardContent() {
   const [groceryCount, setGroceryCount] = useState<number>(0);
   const [favoritesCount, setFavoritesCount] = useState<number>(0);
   const [myRecipesCount, setMyRecipesCount] = useState<number>(0);
+  const [completedRecipeIds, setCompletedRecipeIds] = useState<string[]>([]);
   const [readyToCookRecipes, setReadyToCookRecipes] = useState<
     Array<{
       recipeId: string;
@@ -178,6 +185,7 @@ function DashboardContent() {
         if (groceryRes && groceryRes.ok) {
           const gData = await groceryRes.json();
           setGroceryCount(gData.items?.length ?? 0);
+          setCompletedRecipeIds(gData.completedRecipeIds ?? []);
           const completed = (gData.recipes ?? []).filter((r: { isCompleted: boolean }) => r.isCompleted);
           setReadyToCookRecipes(completed);
         }
@@ -534,52 +542,95 @@ function DashboardContent() {
                     </Link>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {SLOTS.map(({ value: slotKey, label: slotLabel }) => {
+                  <div className="space-y-3">
+                    {SLOTS.map(({ value: slotKey, label: slotLabel, icon: SlotIcon, color: slotColor }) => {
                       const slotMeals = todayMeals.filter((m) => m.slot === slotKey);
 
                       return (
                         <div
                           key={slotKey}
-                          className="rounded-lg border bg-card p-3 space-y-2 flex flex-col justify-between"
+                          className="rounded-xl border bg-card/80 p-3.5 space-y-2.5"
                         >
-                          <div className="flex items-center justify-between border-b pb-1.5">
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              {slotLabel}
+                          <div className="flex items-center justify-between border-b pb-2">
+                            <span className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                              <SlotIcon className={`size-3.5 ${slotColor}`} />
+                              <span>{slotLabel}</span>
                             </span>
-                            <span className="text-[10px] text-muted-foreground font-mono">
+                            <Badge variant="secondary" className="text-[10px] font-mono px-2 py-0 h-5">
                               {slotMeals.length} planned
-                            </span>
+                            </Badge>
                           </div>
 
                           {slotMeals.length === 0 ? (
-                            <p className="text-xs text-muted-foreground/60 italic py-1">Nothing scheduled</p>
+                            <p className="text-xs text-muted-foreground/60 italic py-0.5">Nothing scheduled</p>
                           ) : (
-                            <div className="space-y-1.5">
-                              {slotMeals.map((meal) => (
-                                <div
-                                  key={meal.id}
-                                  className="flex items-center justify-between text-xs rounded bg-muted/40 p-2"
-                                >
-                                  <Link
-                                    href={`/recipes/${meal.recipe_id}`}
-                                    className="font-medium hover:underline truncate max-w-[200px]"
-                                  >
-                                    {meal.recipe_title}
-                                  </Link>
-                                  <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                                    {isTodayIncomplete && todayMissing.length > 0 && (
-                                      <span title={`Partial estimate: uncalculated ingredients (${todayMissing.slice(0, 3).join(", ")})`}>
-                                        <AlertTriangle className="size-3 text-amber-500" />
-                                      </span>
-                                    )}
-                                    <span className="text-[10px] text-muted-foreground font-mono">
-                                      {meal.servings}x
-                                    </span>
-                                  </div>
+                            <div className="space-y-2">
+                              {slotMeals.map((meal) => {
+                                const isCheckedOff = completedRecipeIds.includes(meal.recipe_id);
 
-                                </div>
-                              ))}
+                                return (
+                                  <div
+                                    key={meal.id}
+                                    className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors ${
+                                      isCheckedOff
+                                        ? "border-emerald-500/35 bg-emerald-500/5"
+                                        : "border-border/70 bg-muted/30 hover:bg-muted/50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                      <div className="relative size-11 shrink-0 overflow-hidden rounded-md border bg-muted flex items-center justify-center">
+                                        {meal.image ? (
+                                          /* eslint-disable-next-line @next/next/no-img-element */
+                                          <img
+                                            src={meal.image}
+                                            alt={meal.recipe_title}
+                                            className="size-full object-cover"
+                                            loading="lazy"
+                                            onError={(e) => {
+                                              (e.currentTarget as HTMLElement).style.display = "none";
+                                            }}
+                                          />
+                                        ) : null}
+                                        <Utensils className="size-4 text-muted-foreground/50 absolute -z-10" />
+                                      </div>
+
+                                      <div className="min-w-0 flex-1">
+                                        <Link
+                                          href={`/recipes/${meal.recipe_id}`}
+                                          className="text-xs sm:text-sm font-semibold text-foreground hover:text-primary hover:underline line-clamp-1"
+                                        >
+                                          {meal.recipe_title}
+                                        </Link>
+                                        <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+                                          {meal.description || "Planned recipe"}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {isCheckedOff && (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[10px] gap-1 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold"
+                                          title="All grocery items checked off or in pantry"
+                                        >
+                                          <CheckCircle2 className="size-3" />
+                                          <span className="hidden sm:inline">Checked off</span>
+                                          <span className="sm:hidden">Ready</span>
+                                        </Badge>
+                                      )}
+                                      {isTodayIncomplete && todayMissing.length > 0 && (
+                                        <span title={`Partial estimate: uncalculated ingredients (${todayMissing.slice(0, 3).join(", ")})`}>
+                                          <AlertTriangle className="size-3.5 text-amber-500" />
+                                        </span>
+                                      )}
+                                      <Badge variant="secondary" className="text-[11px] font-mono px-2 py-0 h-5">
+                                        {meal.servings}x
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
                         </div>

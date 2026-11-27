@@ -255,7 +255,6 @@ function GroceryContent() {
   const checkedCount = items.filter((i) => i.checked).length;
 
   // Pagination for recipes
-  const totalRecipePages = Math.max(1, Math.ceil(recipes.length / RECIPES_PER_PAGE));
   const paginatedRecipes = recipes.slice(
     (recipePage - 1) * RECIPES_PER_PAGE,
     recipePage * RECIPES_PER_PAGE
@@ -616,40 +615,15 @@ function GroceryContent() {
               </div>
 
               {/* Recipe Pagination Controls */}
-              {totalRecipePages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t">
-                  <p className="text-xs text-muted-foreground">
-                    Showing recipes <span className="font-semibold text-foreground">{(recipePage - 1) * RECIPES_PER_PAGE + 1}</span>–
-                    <span className="font-semibold text-foreground">{Math.min(recipes.length, recipePage * RECIPES_PER_PAGE)}</span> of{" "}
-                    <span className="font-semibold text-foreground">{recipes.length}</span> planned
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={recipePage <= 1}
-                      onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
-                      className="gap-1 text-xs h-8"
-                    >
-                      <ChevronLeft className="size-4" />
-                      <span>Previous</span>
-                    </Button>
-                    <span className="text-xs px-2 font-medium">
-                      {recipePage} / {totalRecipePages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={recipePage >= totalRecipePages}
-                      onClick={() => setRecipePage((p) => Math.min(totalRecipePages, p + 1))}
-                      className="gap-1 text-xs h-8"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <div className="print:hidden">
+                <PaginationControls
+                  currentPage={recipePage}
+                  totalItems={recipes.length}
+                  pageSize={RECIPES_PER_PAGE}
+                  itemLabel="planned recipes"
+                  onPageChange={setRecipePage}
+                />
+              </div>
             </div>
           )}
 

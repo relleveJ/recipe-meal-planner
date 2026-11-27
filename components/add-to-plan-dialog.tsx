@@ -26,9 +26,16 @@ import { CalendarPlus, Loader2, Search, Utensils, ChefHat, Heart } from "lucide-
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 
+type RecipeChoice = {
+  id: string;
+  title: string;
+  image?: string | null;
+};
+
 type AddToPlanDialogProps = {
   recipeId?: string;
   recipeTitle?: string;
+  recipeImage?: string | null;
   defaultDate?: string;
   defaultSlot?: "breakfast" | "lunch" | "dinner" | "snack";
   onSuccess?: () => void;
@@ -42,9 +49,30 @@ const SLOTS = [
   { value: "snack", label: "Snack" },
 ] as const;
 
+function RecipeThumb({ image, title }: { image?: string | null; title: string }) {
+  return (
+    <div className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-muted flex items-center justify-center">
+      {image ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={image}
+          alt={title}
+          className="size-full object-cover"
+          loading="lazy"
+          onError={(e) => {
+            (e.currentTarget as HTMLElement).style.display = "none";
+          }}
+        />
+      ) : null}
+      <Utensils className="size-4 text-muted-foreground/50 absolute -z-10" />
+    </div>
+  );
+}
+
 export function AddToPlanDialog({
   recipeId: fixedRecipeId,
   recipeTitle: fixedRecipeTitle,
+  recipeImage: fixedRecipeImage,
   defaultDate,
   defaultSlot = "dinner",
   onSuccess,
@@ -55,16 +83,18 @@ export function AddToPlanDialog({
 
   // Search state (only when recipe is not pre-selected)
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<{ id: string; title: string }[]>([]);
+  const [searchResults, setSearchResults] = useState<RecipeChoice[]>([]);
   const [searching, setSearching] = useState(false);
-  const [ownRecipes, setOwnRecipes] = useState<{ id: string; title: string }[]>([]);
+  const [ownRecipes, setOwnRecipes] = useState<RecipeChoice[]>([]);
   const [loadingOwn, setLoadingOwn] = useState(false);
   const [ownLoaded, setOwnLoaded] = useState(false);
-  const [favoriteRecipes, setFavoriteRecipes] = useState<{ id: string; title: string }[]>([]);
+  const [favoriteRecipes, setFavoriteRecipes] = useState<RecipeChoice[]>([]);
   const [loadingFavs, setLoadingFavs] = useState(false);
   const [favsLoaded, setFavsLoaded] = useState(false);
-  const [selectedRecipe, setSelectedRecipe] = useState<{ id: string; title: string } | null>(
-    fixedRecipeId && fixedRecipeTitle ? { id: fixedRecipeId, title: fixedRecipeTitle } : null
+  const [selectedRecipe, setSelectedRecipe] = useState<RecipeChoice | null>(
+    fixedRecipeId && fixedRecipeTitle
+      ? { id: fixedRecipeId, title: fixedRecipeTitle, image: fixedRecipeImage ?? null }
+      : null
   );
 
   async function loadFavoriteRecipes() {
@@ -75,10 +105,13 @@ export function AddToPlanDialog({
       if (res.ok) {
         const data = await res.json();
         setFavoriteRecipes(
-          (data.favorites ?? []).map((f: { recipe_id: string; title: string }) => ({
-            id: f.recipe_id,
-            title: f.title,
-          }))
+          (data.favorites ?? []).map(
+            (f: { recipe_id: string; title: string; image?: string | null }) => ({
+              id: f.recipe_id,
+              title: f.title,
+              image: f.image ?? null,
+            })
+          )
         );
         setFavsLoaded(true);
       }
@@ -97,10 +130,13 @@ export function AddToPlanDialog({
       if (res.ok) {
         const data = await res.json();
         setOwnRecipes(
-          (data.recipes ?? []).map((r: { recipe_id: string; title: string }) => ({
-            id: r.recipe_id,
-            title: r.title,
-          }))
+          (data.recipes ?? []).map(
+            (r: { recipe_id: string; title: string; photo_url?: string | null }) => ({
+              id: r.recipe_id,
+              title: r.title,
+              image: r.photo_url ?? null,
+            })
+          )
         );
         setOwnLoaded(true);
       }
@@ -123,7 +159,11 @@ export function AddToPlanDialog({
     setOpen(isOpen);
     if (isOpen) {
       if (fixedRecipeId && fixedRecipeTitle) {
-        setSelectedRecipe({ id: fixedRecipeId, title: fixedRecipeTitle });
+        setSelectedRecipe({
+          id: fixedRecipeId,
+          title: fixedRecipeTitle,
+          image: fixedRecipeImage ?? null,
+        });
       } else {
         setSelectedRecipe(null);
       }
@@ -139,15 +179,21 @@ export function AddToPlanDialog({
     }
   }
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSearch(e?: React.SyntheticEvent) {
+    e?.preventDefault();
     if (!searchQuery.trim()) return;
     setSearching(true);
     try {
       const res = await fetch(`/api/v1/recipes?q=${encodeURIComponent(searchQuery.trim())}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || "Search failed");
-      setSearchResults(data.recipes ?? []);
+      setSearchResults(
+        (data.recipes ?? []).map((r: { id: string; title: string; image?: string | null }) => ({
+          id: r.id,
+          title: r.title,
+          image: r.image ?? null,
+        }))
+      );
     } catch {
       toast.error("Could not find recipes");
     } finally {
@@ -157,7 +203,11 @@ export function AddToPlanDialog({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const recipe = selectedRecipe ?? (fixedRecipeId && fixedRecipeTitle ? { id: fixedRecipeId, title: fixedRecipeTitle } : null);
+    const recipe =
+      selectedRecipe ??
+      (fixedRecipeId && fixedRecipeTitle
+        ? { id: fixedRecipeId, title: fixedRecipeTitle, image: fixedRecipeImage ?? null }
+        : null);
     if (!recipe) {
       toast.error("Please select a recipe");
       return;
@@ -222,7 +272,7 @@ export function AddToPlanDialog({
           )
         }
       />
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CalendarPlus className="size-5 text-primary" />
@@ -240,9 +290,9 @@ export function AddToPlanDialog({
               <Label>Select Recipe</Label>
 
               {selectedRecipe ? (
-                <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-2.5 text-sm">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Utensils className="size-4 text-primary shrink-0" />
+                <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/50 p-2 text-sm">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <RecipeThumb image={selectedRecipe.image} title={selectedRecipe.title} />
                     <span className="font-medium truncate">{selectedRecipe.title}</span>
                   </div>
                   <Button
@@ -250,7 +300,7 @@ export function AddToPlanDialog({
                     variant="ghost"
                     size="xs"
                     onClick={() => setSelectedRecipe(null)}
-                    className="text-xs text-muted-foreground"
+                    className="text-xs text-muted-foreground shrink-0"
                   >
                     Change
                   </Button>
@@ -281,16 +331,19 @@ export function AddToPlanDialog({
                         <p className="text-[11px]">Heart recipes in &quot;Recipes&quot; to pick them quickly here.</p>
                       </div>
                     ) : (
-                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                      <div className="max-h-48 overflow-y-auto rounded-md border p-1 divide-y text-xs">
                         {favoriteRecipes.map((r) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => setSelectedRecipe(r)}
-                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <span className="truncate">{r.title}</span>
-                            <span className="text-primary font-medium ml-2 shrink-0">Select</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <RecipeThumb image={r.image} title={r.title} />
+                              <span className="truncate font-medium">{r.title}</span>
+                            </div>
+                            <span className="text-primary font-medium shrink-0">Select</span>
                           </button>
                         ))}
                       </div>
@@ -305,12 +358,18 @@ export function AddToPlanDialog({
                         placeholder="e.g. Pasta, Salad..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSearch();
+                          }
+                        }}
                       />
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={handleSearch}
+                        onClick={() => handleSearch()}
                         disabled={searching}
                         className="gap-1.5"
                       >
@@ -324,16 +383,19 @@ export function AddToPlanDialog({
                     </div>
 
                     {searchResults.length > 0 && (
-                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                      <div className="max-h-48 overflow-y-auto rounded-md border p-1 divide-y text-xs">
                         {searchResults.map((r) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => setSelectedRecipe(r)}
-                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <span className="truncate">{r.title}</span>
-                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <RecipeThumb image={r.image} title={r.title} />
+                              <span className="truncate font-medium">{r.title}</span>
+                            </div>
+                            <span className="text-primary font-medium shrink-0">Select</span>
                           </button>
                         ))}
                       </div>
@@ -352,16 +414,19 @@ export function AddToPlanDialog({
                         <p className="text-[11px]">Create recipes in &quot;My Recipes&quot; to plan them here.</p>
                       </div>
                     ) : (
-                      <div className="max-h-36 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                      <div className="max-h-48 overflow-y-auto rounded-md border p-1 divide-y text-xs">
                         {ownRecipes.map((r) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => setSelectedRecipe(r)}
-                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <span className="truncate">{r.title}</span>
-                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <RecipeThumb image={r.image} title={r.title} />
+                              <span className="truncate font-medium">{r.title}</span>
+                            </div>
+                            <span className="text-primary font-medium shrink-0">Select</span>
                           </button>
                         ))}
                       </div>
@@ -373,9 +438,14 @@ export function AddToPlanDialog({
           )}
 
           {fixedRecipeTitle && (
-            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-              <p className="text-xs text-muted-foreground">Selected recipe:</p>
-              <p className="font-semibold text-foreground mt-0.5">{fixedRecipeTitle}</p>
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-2.5 text-sm">
+              {fixedRecipeImage !== undefined && (
+                <RecipeThumb image={fixedRecipeImage} title={fixedRecipeTitle} />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Selected recipe:</p>
+                <p className="font-semibold text-foreground truncate mt-0.5">{fixedRecipeTitle}</p>
+              </div>
             </div>
           )}
 
@@ -428,7 +498,7 @@ export function AddToPlanDialog({
             />
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+          <DialogFooter className="gap-2 sm:gap-2 pt-2 border-t">
             <Button
               type="button"
               variant="outline"

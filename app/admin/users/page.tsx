@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Users,
   ShieldAlert,
@@ -83,6 +84,11 @@ export default function AdminUsersPage() {
   const [targetUser, setTargetUser] = useState<AdminUser | null>(null);
   const [actionType, setActionType] = useState<UserActionType>("deactivate");
   const [updating, setUpdating] = useState(false);
+
+  // Bulk selection state (non-admin member accounts only)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction] = useState<"deactivate" | "reactivate" | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   // Debounce search query
   useEffect(() => {
@@ -188,6 +194,76 @@ export default function AdminUsersPage() {
     setRoleFilter("all");
     setStatusFilter("all");
     setPage(1);
+    setSelectedIds(new Set());
+  }
+
+  const selectableUsers = users.filter(
+    (u) => u.id !== currentAdminId && u.role !== "admin"
+  );
+  const selectedMembers = selectableUsers.filter((u) => selectedIds.has(u.id));
+  const allSelectableChecked =
+    selectableUsers.length > 0 &&
+    selectableUsers.every((u) => selectedIds.has(u.id));
+
+  function toggleSelectAllMembers() {
+    if (allSelectableChecked) {
+      setSelectedIds(new Set());
+      return;
+    }
+    setSelectedIds(new Set(selectableUsers.map((u) => u.id)));
+  }
+
+  function toggleSelectMember(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  async function confirmBulkStatusChange() {
+    if (!bulkAction || selectedMembers.length === 0) return;
+    setBulkUpdating(true);
+    const makeActive = bulkAction === "reactivate";
+    let succeeded = 0;
+    let failed = 0;
+
+    for (const member of selectedMembers) {
+      try {
+        const res = await fetch(`/api/v1/admin/users/${member.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active: makeActive }),
+        });
+        if (res.ok) {
+          succeeded++;
+        } else {
+          failed++;
+        }
+      } catch {
+        failed++;
+      }
+    }
+
+    setBulkUpdating(false);
+    setBulkAction(null);
+    setSelectedIds(new Set());
+    setRefreshKey((k) => k + 1);
+
+    if (succeeded > 0) {
+      toast.success(
+        `${makeActive ? "Reactivated" : "Deactivated"} ${succeeded} member account${succeeded === 1 ? "" : "s"}.`
+      );
+    }
+    if (failed > 0) {
+      toast.error(
+        `Failed to update ${failed} account${failed === 1 ? "" : "s"}.`
+      );
+    }
   }
 
   return (
@@ -323,10 +399,64 @@ export default function AdminUsersPage() {
             </div>
           ) : (
             <>
+              {selectableUsers.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <Checkbox
+                      checked={allSelectableChecked}
+                      onCheckedChange={toggleSelectAllMembers}
+                      aria-label="Select all member accounts on this page"
+                    />
+                    <span className="font-medium text-foreground">
+                      {allSelectableChecked
+                        ? `All ${selectableUsers.length} members selected`
+                        : `Select All Members (${selectableUsers.length})`}
+                    </span>
+                    {selectedMembers.length > 0 && (
+                      <span className="text-muted-foreground">
+                        · {selectedMembers.length} selected
+                      </span>
+                    )}
+                  </div>
+                  {selectedMembers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setBulkAction("deactivate")}
+                        className="gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+                      >
+                        <UserX className="size-3.5" />
+                        Deactivate ({selectedMembers.length})
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setBulkAction("reactivate")}
+                        className="gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border-emerald-500/30"
+                      >
+                        <UserCheck className="size-3.5" />
+                        Reactivate ({selectedMembers.length})
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="overflow-x-auto rounded-md border text-xs">
                 <table className="w-full text-left">
                   <thead className="bg-muted text-muted-foreground border-b font-medium">
                     <tr>
+                      <th className="w-10 p-3">
+                        <Checkbox
+                          checked={allSelectableChecked}
+                          disabled={selectableUsers.length === 0}
+                          onCheckedChange={toggleSelectAllMembers}
+                          aria-label="Select all member accounts"
+                        />
+                      </th>
                       <th className="p-3">User</th>
                       <th className="p-3">City</th>
                       <th className="p-3">Activity</th>
@@ -339,8 +469,22 @@ export default function AdminUsersPage() {
                   <tbody className="divide-y">
                     {users.map((u) => {
                       const isSelf = currentAdminId === u.id;
+                      const isSelectable = !isSelf && u.role !== "admin";
+                      const isChecked = isSelectable && selectedIds.has(u.id);
                       return (
                         <tr key={u.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="p-3 align-middle">
+                            <Checkbox
+                              checked={isChecked}
+                              disabled={!isSelectable}
+                              onCheckedChange={() => toggleSelectMember(u.id)}
+                              aria-label={
+                                isSelectable
+                                  ? `Select ${u.email}`
+                                  : `Cannot bulk select ${u.email}`
+                              }
+                            />
+                          </td>
                           <td className="p-3">
                             <div className="font-semibold text-foreground flex items-center gap-1.5">
                               <span>{u.fullName || "—"}</span>
@@ -532,6 +676,71 @@ export default function AdminUsersPage() {
                   {actionType === "demote" && "Confirm Member Role"}
                 </span>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Status Warning Confirmation Dialog */}
+      <Dialog
+        open={bulkAction !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkUpdating) setBulkAction(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {bulkAction === "deactivate" ? (
+                <>
+                  <UserX className="size-5 text-destructive" />
+                  Deactivate {selectedMembers.length} member account
+                  {selectedMembers.length === 1 ? "" : "s"}?
+                </>
+              ) : (
+                <>
+                  <UserCheck className="size-5 text-emerald-600" />
+                  Reactivate {selectedMembers.length} member account
+                  {selectedMembers.length === 1 ? "" : "s"}?
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {bulkAction === "deactivate"
+                ? "Warning: Selected members will immediately lose sign-in access, API access, and weekly email delivery until reactivated."
+                : "Selected members will regain full access to sign in, manage meal plans, and receive scheduled emails."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-36 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2 text-xs space-y-1">
+            {selectedMembers.map((m) => (
+              <div key={m.id} className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium">{m.email}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {m.isActive ? "Active" : "Deactivated"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBulkAction(null)}
+              disabled={bulkUpdating}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={bulkAction === "deactivate" ? "destructive" : "default"}
+              onClick={confirmBulkStatusChange}
+              disabled={bulkUpdating}
+            >
+              {bulkUpdating
+                ? "Updating..."
+                : bulkAction === "deactivate"
+                  ? `Deactivate ${selectedMembers.length}`
+                  : `Reactivate ${selectedMembers.length}`}
             </Button>
           </DialogFooter>
         </DialogContent>

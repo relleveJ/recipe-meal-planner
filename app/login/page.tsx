@@ -16,13 +16,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { LogIn, Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { toast } from "sonner";
+import { AuthShell } from "@/components/auth-shell";
 
-// FR-02: sign in with email and password.
+// FR-01: sign in with email and password.
 export default function LoginPage() {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -47,58 +50,82 @@ export default function LoginPage() {
       }
       return setMessage(error.message);
     }
+    toast.success("Signed in successfully. Welcome back!");
     router.push("/dashboard");
   }
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md items-center justify-center p-4">
-      <Card className="w-full shadow-sm">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold flex items-center gap-2">
-            <LogIn className="size-6 text-primary" />
-            <span>Sign in</span>
-          </CardTitle>
-          <CardDescription>
-            Enter your email and password to access your meal planner.
+    <AuthShell
+      badgeText="Welcome Back"
+      headline="Pick up right where"
+      accentText="your kitchen plan left off."
+      subtitle="Sign in to view today's scheduled meals, check off your grocery list, and track your nutrition targets."
+    >
+      <Card className="w-full rounded-2xl border-border/80 shadow-lg bg-card/95 backdrop-blur-xs">
+        <CardHeader className="space-y-1 pb-4">
+          <CardTitle className="text-2xl font-bold tracking-tight">Sign in</CardTitle>
+          <CardDescription className="text-xs">
+            Enter your email and password to access your account.
           </CardDescription>
         </CardHeader>
+
         <form onSubmit={onSubmit}>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="login-email">Email address</Label>
-              <Input
-                id="login-email"
-                name="email"
-                type="email"
-                placeholder="you@example.com"
-                required
-                autoComplete="email"
-              />
+              <Label htmlFor="login-email" className="text-xs font-semibold">
+                Email address
+              </Label>
+              <div className="relative">
+                <Mail className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <Input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  required
+                  autoComplete="email"
+                  className="pl-9 h-10"
+                />
+              </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label htmlFor="login-password">Password</Label>
+                <Label htmlFor="login-password" className="text-xs font-semibold">
+                  Password
+                </Label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  className="text-xs text-primary hover:underline underline-offset-4 font-medium"
                 >
                   Forgot password?
                 </Link>
               </div>
-              <Input
-                id="login-password"
-                name="password"
-                type="password"
-                placeholder="••••••••"
-                required
-                autoComplete="current-password"
-              />
+              <div className="relative">
+                <Lock className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <Input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  required
+                  autoComplete="current-password"
+                  className="pl-9 pr-10 h-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
             </div>
 
             {message && (
               <div
-                className="flex items-start gap-2 rounded-lg p-3 text-sm bg-destructive/10 text-destructive border border-destructive/20"
+                className="flex items-start gap-2 rounded-lg p-3 text-xs bg-destructive/10 text-destructive border border-destructive/20 animate-in fade-in duration-200"
                 role="alert"
               >
                 <AlertCircle className="size-4 shrink-0 mt-0.5" />
@@ -106,26 +133,33 @@ export default function LoginPage() {
               </div>
             )}
           </CardContent>
-          <CardFooter className="flex flex-col gap-4 border-t pt-4">
-            <Button type="submit" disabled={loading} className="w-full gap-2">
+
+          <CardFooter className="flex flex-col gap-4 border-t pt-5 mt-2">
+            <Button type="submit" disabled={loading} size="lg" className="group w-full gap-2 font-semibold h-10">
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
                   <span>Signing in...</span>
                 </>
               ) : (
-                <span>Sign in</span>
+                <>
+                  <span>Sign in</span>
+                  <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                </>
               )}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
               Don&apos;t have an account?{" "}
-              <Link href="/register" className="underline underline-offset-4 text-foreground font-medium">
-                Register
+              <Link
+                href="/register"
+                className="underline underline-offset-4 text-primary font-semibold hover:text-primary/80"
+              >
+                Create an account
               </Link>
             </p>
           </CardFooter>
         </form>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

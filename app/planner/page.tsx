@@ -238,11 +238,16 @@ function PlannerContent() {
   const [targetSlot, setTargetSlot] = useState<"breakfast" | "lunch" | "dinner" | "snack">("dinner");
   const [targetServings, setTargetServings] = useState("1");
   const [replaceQuery, setReplaceQuery] = useState("");
-  const [replaceResults, setReplaceResults] = useState<{ id: string; title: string }[]>([]);
-  const [selectedReplaceRecipe, setSelectedReplaceRecipe] = useState<{ id: string; title: string } | null>(null);
-  const [ownRecipesList, setOwnRecipesList] = useState<{ id: string; title: string }[]>([]);
+  const [replaceResults, setReplaceResults] = useState<{ id: string; title: string; image?: string | null }[]>([]);
+  const [selectedReplaceRecipe, setSelectedReplaceRecipe] = useState<{ id: string; title: string; image?: string | null } | null>(null);
+  const [ownRecipesList, setOwnRecipesList] = useState<{ id: string; title: string; image?: string | null }[]>([]);
   const [loadingOwnRecipes, setLoadingOwnRecipes] = useState(false);
   const [savingAction, setSavingAction] = useState(false);
+
+  // Delete Meal & Clear Week Warnings
+  const [deleteMealTarget, setDeleteMealTarget] = useState<MealItem | null>(null);
+  const [clearWeekOpen, setClearWeekOpen] = useState(false);
+  const [deletingMeal, setDeletingMeal] = useState(false);
 
   async function loadOwnRecipes() {
     if (ownRecipesList.length > 0) return;
@@ -252,9 +257,10 @@ function PlannerContent() {
       if (res.ok) {
         const data = await res.json();
         setOwnRecipesList(
-          (data.recipes ?? []).map((r: { recipe_id: string; title: string }) => ({
+          (data.recipes ?? []).map((r: { recipe_id: string; title: string; photo_url?: string | null }) => ({
             id: r.recipe_id,
             title: r.title,
+            image: r.photo_url ?? null,
           }))
         );
       }
@@ -274,18 +280,48 @@ function PlannerContent() {
     setCurrentMonday((prev) => addDays(prev, 7));
   }
 
-  // Delete item
-  async function handleDeleteItem(id: string, title: string) {
+  // Confirm Single Meal Delete
+  async function confirmDeleteMeal() {
+    if (!deleteMealTarget) return;
+    setDeletingMeal(true);
     try {
-      const res = await fetch(`/api/v1/meal-plans/items/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/v1/meal-plans/items/${encodeURIComponent(deleteMealTarget.id)}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to remove item");
-      toast.success(`Removed "${title}" from plan`);
+      toast.success(`Removed "${deleteMealTarget.recipe_title}" from plan`);
+      setDeleteMealTarget(null);
       refreshPlan();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to remove item";
       toast.error(msg);
+    } finally {
+      setDeletingMeal(false);
+    }
+  }
+
+  // Confirm Clear Entire Week
+  async function confirmClearWeek() {
+    if (items.length === 0) return;
+    setDeletingMeal(true);
+    try {
+      const results = await Promise.all(
+        items.map((it) =>
+          fetch(`/api/v1/meal-plans/items/${encodeURIComponent(it.id)}`, {
+            method: "DELETE",
+          })
+        )
+      );
+      const removed = results.filter((r) => r.ok).length;
+      if (removed === 0) throw new Error("Failed to clear weekly plan");
+      toast.success(`Cleared ${removed} meal${removed === 1 ? "" : "s"} from week of ${currentMonday}`);
+      setClearWeekOpen(false);
+      refreshPlan();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to clear weekly plan";
+      toast.error(msg);
+    } finally {
+      setDeletingMeal(false);
     }
   }
 
@@ -318,7 +354,13 @@ function PlannerContent() {
     try {
       const res = await fetch(`/api/v1/recipes?q=${encodeURIComponent(replaceQuery.trim())}`);
       const data = await res.json();
-      setReplaceResults(data.recipes ?? []);
+      setReplaceResults(
+        (data.recipes ?? []).map((r: { id: string; title: string; image?: string | null }) => ({
+          id: r.id,
+          title: r.title,
+          image: r.image ?? null,
+        }))
+      );
     } catch {
       toast.error("Failed to search recipes");
     }
@@ -439,6 +481,17 @@ function PlannerContent() {
               <span>Grocery List</span>
             </Button>
           </Link>
+          {items.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setClearWeekOpen(true)}
+              className="gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              <span>Clear Week</span>
+            </Button>
+          )}
           <div className="flex items-center gap-1 border-l pl-2">
             <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
               <ChevronLeft className="size-4" />
@@ -578,6 +631,7 @@ function PlannerContent() {
                   <AddToPlanDialog
                     recipeId={fav.recipe_id}
                     recipeTitle={fav.title}
+                    recipeImage={fav.image}
                     defaultDate={weekDatesList[0]}
                     onSuccess={refreshPlan}
                     trigger={
@@ -866,8 +920,8 @@ function PlannerContent() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteItem(item.id, item.recipe_title)}
-                                    className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-muted"
+                                    onClick={() => setDeleteMealTarget(item)}
+                                    className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-muted cursor-pointer"
                                     title="Remove from plan"
                                     aria-label={`Remove ${item.recipe_title}`}
                                   >
@@ -959,12 +1013,27 @@ function PlannerContent() {
             <div className="space-y-3 py-2">
               <Label>Select Replacement Recipe</Label>
               {selectedReplaceRecipe ? (
-                <div className="rounded-lg border bg-muted/50 p-2.5 text-xs flex justify-between items-center">
-                  <span className="font-semibold">{selectedReplaceRecipe.title}</span>
+                <div className="rounded-lg border bg-muted/50 p-2 text-xs flex justify-between items-center gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="relative size-9 shrink-0 overflow-hidden rounded-md border bg-muted flex items-center justify-center">
+                      {selectedReplaceRecipe.image ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={selectedReplaceRecipe.image}
+                          alt={selectedReplaceRecipe.title}
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <Utensils className="size-4 text-muted-foreground/50" />
+                      )}
+                    </div>
+                    <span className="font-semibold truncate">{selectedReplaceRecipe.title}</span>
+                  </div>
                   <Button
                     variant="ghost"
                     size="xs"
                     onClick={() => setSelectedReplaceRecipe(null)}
+                    className="shrink-0"
                   >
                     Change
                   </Button>
@@ -994,16 +1063,31 @@ function PlannerContent() {
                     </div>
 
                     {replaceResults.length > 0 && (
-                      <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                      <div className="max-h-48 overflow-y-auto rounded-md border p-1 divide-y text-xs">
                         {replaceResults.map((r) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => setSelectedReplaceRecipe(r)}
-                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <span className="truncate">{r.title}</span>
-                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="relative size-8 shrink-0 overflow-hidden rounded-md border bg-muted flex items-center justify-center">
+                                {r.image ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={r.image}
+                                    alt={r.title}
+                                    className="size-full object-cover"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <Utensils className="size-3.5 text-muted-foreground/50" />
+                                )}
+                              </div>
+                              <span className="truncate font-medium">{r.title}</span>
+                            </div>
+                            <span className="text-primary font-medium ml-2 shrink-0">Select</span>
                           </button>
                         ))}
                       </div>
@@ -1022,16 +1106,31 @@ function PlannerContent() {
                         <p className="text-[11px]">Create recipes in &quot;My Recipes&quot; to plan them here.</p>
                       </div>
                     ) : (
-                      <div className="max-h-40 overflow-y-auto rounded-md border p-1 divide-y text-xs">
+                      <div className="max-h-48 overflow-y-auto rounded-md border p-1 divide-y text-xs">
                         {ownRecipesList.map((r) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => setSelectedReplaceRecipe(r)}
-                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between"
+                            className="w-full text-left px-2 py-1.5 hover:bg-muted rounded-sm transition-colors flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <span className="truncate">{r.title}</span>
-                            <span className="text-muted-foreground ml-2 shrink-0">Select</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="relative size-8 shrink-0 overflow-hidden rounded-md border bg-muted flex items-center justify-center">
+                                {r.image ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={r.image}
+                                    alt={r.title}
+                                    className="size-full object-cover"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <Utensils className="size-3.5 text-muted-foreground/50" />
+                                )}
+                              </div>
+                              <span className="truncate font-medium">{r.title}</span>
+                            </div>
+                            <span className="text-primary font-medium ml-2 shrink-0">Select</span>
                           </button>
                         ))}
                       </div>
@@ -1065,6 +1164,87 @@ function PlannerContent() {
                 </>
               ) : (
                 <span>Confirm</span>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Single Meal Remove Warning Dialog */}
+      <Dialog open={deleteMealTarget !== null} onOpenChange={(o) => !o && setDeleteMealTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Remove Meal from Plan?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Warning: Remove &quot;{deleteMealTarget?.recipe_title}&quot; from {deleteMealTarget?.slot} on{" "}
+              {deleteMealTarget?.plan_date}? Your daily nutrition totals and weekly grocery list will update.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setDeleteMealTarget(null)}
+              disabled={deletingMeal}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmDeleteMeal}
+              disabled={deletingMeal}
+              className="gap-2"
+            >
+              {deletingMeal ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Removing...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Remove Meal</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Clear Week Warning Dialog */}
+      <Dialog open={clearWeekOpen} onOpenChange={setClearWeekOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Clear All {items.length} Meals This Week?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Warning: This will remove all {items.length} planned meals for the week of {currentMonday}. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button variant="outline" onClick={() => setClearWeekOpen(false)} disabled={deletingMeal}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmClearWeek}
+              disabled={deletingMeal}
+              className="gap-2"
+            >
+              {deletingMeal ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Clearing...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Confirm Clear Week</span>
+                </>
               )}
             </Button>
           </DialogFooter>

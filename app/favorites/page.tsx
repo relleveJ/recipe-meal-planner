@@ -13,6 +13,15 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Heart,
   Trash2,
@@ -21,6 +30,7 @@ import {
   UtensilsCrossed,
   CalendarPlus,
   CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf } from "@/lib/dates";
@@ -42,7 +52,12 @@ export default function FavoritesPage() {
   const [completedRecipeIds, setCompletedRecipeIds] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  // Selection & Warning Dialogs
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<FavoriteItem | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     async function fetchFavoritesAndPlan() {
@@ -73,25 +88,63 @@ export default function FavoritesPage() {
     fetchFavoritesAndPlan();
   }, []);
 
-  async function handleRemove(recipeId: string, title: string) {
-    setRemovingId(recipeId);
+  async function confirmSingleRemove() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/v1/favorites/${encodeURIComponent(recipeId)}`, {
+      const res = await fetch(`/api/v1/favorites/${encodeURIComponent(deleteTarget.recipe_id)}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to remove favorite");
       setFavorites((prev) => {
-        const next = prev.filter((f) => f.recipe_id !== recipeId);
+        const next = prev.filter((f) => f.recipe_id !== deleteTarget.recipe_id);
         const maxPage = Math.max(1, Math.ceil(next.length / PAGE_SIZE));
         setCurrentPage((p) => Math.min(p, maxPage));
         return next;
       });
-      toast.success(`Removed "${title}" from favorites`);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deleteTarget.recipe_id);
+        return next;
+      });
+      toast.success(`Removed "${deleteTarget.title}" from favorites`);
+      setDeleteTarget(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to remove favorite";
       toast.error(msg);
     } finally {
-      setRemovingId(null);
+      setDeleting(false);
+    }
+  }
+
+  async function confirmBulkRemove() {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+
+    setDeleting(true);
+    try {
+      const results = await Promise.all(
+        ids.map((recipeId) =>
+          fetch(`/api/v1/favorites/${encodeURIComponent(recipeId)}`, { method: "DELETE" })
+        )
+      );
+      const removedSet = new Set(ids.filter((_, idx) => results[idx].ok));
+      if (removedSet.size === 0) throw new Error("Failed to remove selected favorites");
+
+      setFavorites((prev) => {
+        const next = prev.filter((f) => !removedSet.has(f.recipe_id));
+        const maxPage = Math.max(1, Math.ceil(next.length / PAGE_SIZE));
+        setCurrentPage((p) => Math.min(p, maxPage));
+        return next;
+      });
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      toast.success(`Removed ${removedSet.size} favorite recipe${removedSet.size === 1 ? "" : "s"}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to remove selected favorites";
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -112,6 +165,26 @@ export default function FavoritesPage() {
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE
   );
+
+  const allSelected =
+    favorites.length > 0 && favorites.every((f) => selectedIds.has(f.recipe_id));
+
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(favorites.map((f) => f.recipe_id)));
+    }
+  }
+
+  function toggleOne(recipeId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(recipeId)) next.delete(recipeId);
+      else next.add(recipeId);
+      return next;
+    });
+  }
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 py-8 sm:p-6">
@@ -144,6 +217,34 @@ export default function FavoritesPage() {
         )}
       </div>
 
+      {/* Select All & Bulk Delete Bar */}
+      {favorites.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 px-4 py-2.5 text-xs">
+          <label className="flex items-center gap-2.5 cursor-pointer select-none font-medium">
+            <Checkbox
+              checked={allSelected}
+              onCheckedChange={toggleSelectAll}
+              aria-label="Select all favorite recipes"
+            />
+            <span>
+              Select All ({selectedIds.size} of {favorites.length} selected)
+            </span>
+          </label>
+          {selectedIds.size > 0 && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="xs"
+              onClick={() => setBulkDeleteOpen(true)}
+              className="gap-1.5"
+            >
+              <Trash2 className="size-3.5" />
+              <span>Remove Selected ({selectedIds.size})</span>
+            </Button>
+          )}
+        </div>
+      )}
+
       {favorites.length === 0 ? (
         <Card className="border-dashed p-12 text-center animate-fade-in-up">
           <CardContent className="space-y-4 pt-6">
@@ -169,12 +270,17 @@ export default function FavoritesPage() {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {paginatedFavorites.map((item) => {
               const isCompletedInPlan = completedRecipeIds.includes(item.recipe_id);
+              const isSelected = selectedIds.has(item.recipe_id);
 
               return (
                 <Card
                   key={item.id}
-                  className={`group flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30 ${
-                    isCompletedInPlan ? "border-emerald-500/40 ring-1 ring-emerald-500/20" : ""
+                  className={`group flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lg ${
+                    isSelected
+                      ? "border-primary ring-2 ring-primary/20"
+                      : isCompletedInPlan
+                      ? "border-emerald-500/40 ring-1 ring-emerald-500/20"
+                      : "hover:border-primary/30"
                   }`}
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-muted">
@@ -192,6 +298,14 @@ export default function FavoritesPage() {
                         <UtensilsCrossed className="size-8" />
                       </div>
                     )}
+
+                    <div className="absolute top-2.5 left-2.5 z-10 rounded bg-background/90 p-1 backdrop-blur-xs shadow-xs border">
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={() => toggleOne(item.recipe_id)}
+                        aria-label={`Select ${item.title}`}
+                      />
+                    </div>
 
                     {isCompletedInPlan && (
                       <div className="absolute top-2.5 right-2.5 z-10">
@@ -224,6 +338,7 @@ export default function FavoritesPage() {
                     <AddToPlanDialog
                       recipeId={item.recipe_id}
                       recipeTitle={item.title}
+                      recipeImage={item.image}
                       trigger={
                         <Button
                           variant="outline"
@@ -239,16 +354,11 @@ export default function FavoritesPage() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => handleRemove(item.recipe_id, item.title)}
-                      disabled={removingId === item.recipe_id}
+                      onClick={() => setDeleteTarget(item)}
                       className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
                       aria-label={`Remove ${item.title} from favorites`}
                     >
-                      {removingId === item.recipe_id ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="size-4" />
-                      )}
+                      <Trash2 className="size-4" />
                     </Button>
                   </CardFooter>
                 </Card>
@@ -266,6 +376,82 @@ export default function FavoritesPage() {
           />
         </>
       )}
+
+      {/* Single Remove Warning Dialog */}
+      <Dialog open={deleteTarget !== null} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Remove from Favorites?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to remove &quot;{deleteTarget?.title}&quot; from your saved favorites?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmSingleRemove}
+              disabled={deleting}
+              className="gap-2"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Removing...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Remove</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Remove Warning Dialog */}
+      <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span>Remove {selectedIds.size} Selected Favorites?</span>
+            </DialogTitle>
+            <DialogDescription>
+              Warning: This will remove all {selectedIds.size} selected recipes from your Favorites collection.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button variant="outline" onClick={() => setBulkDeleteOpen(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBulkRemove}
+              disabled={deleting}
+              className="gap-2"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Removing...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  <span>Confirm Remove ({selectedIds.size})</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

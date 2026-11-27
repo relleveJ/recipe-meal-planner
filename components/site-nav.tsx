@@ -5,7 +5,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Menu, X, UtensilsCrossed, ShieldCheck, User } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { Menu, X, UtensilsCrossed, ShieldCheck, User, LogOut, AlertTriangle, Loader2 } from "lucide-react";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard" },
@@ -27,6 +36,8 @@ export function SiteNav() {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
@@ -67,12 +78,23 @@ export function SiteNav() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  async function handleSignOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    setUser(null);
-    setRole(null);
-    router.push("/");
+  async function confirmSignOut() {
+    setSigningOut(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      setUser(null);
+      setRole(null);
+      setSignOutDialogOpen(false);
+      setMenuOpen(false);
+      toast.success("You have been signed out.");
+      router.push("/");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to sign out.");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -147,8 +169,14 @@ export function SiteNav() {
                     <User className="size-3 text-muted-foreground/70 shrink-0" />
                     <span className="truncate">{user.email?.split("@")[0]}</span>
                   </span>
-                  <Button variant="ghost" size="sm" onClick={handleSignOut} className="text-xs h-8">
-                    Sign out
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSignOutDialogOpen(true)}
+                    className="text-xs h-8 gap-1.5"
+                  >
+                    <LogOut className="size-3.5" />
+                    <span>Sign out</span>
                   </Button>
                 </div>
               ) : (
@@ -218,12 +246,13 @@ export function SiteNav() {
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        handleSignOut();
                         setMenuOpen(false);
+                        setSignOutDialogOpen(true);
                       }}
-                      className="w-full text-xs"
+                      className="w-full text-xs gap-1.5"
                     >
-                      Sign out
+                      <LogOut className="size-3.5" />
+                      <span>Sign out</span>
                     </Button>
                   </div>
                 ) : (
@@ -244,6 +273,57 @@ export function SiteNav() {
           </div>
         </div>
       )}
+
+      {/* Sign Out Warning Confirmation Dialog */}
+      <Dialog
+        open={signOutDialogOpen}
+        onOpenChange={(open) => {
+          if (!signingOut) setSignOutDialogOpen(open);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-amber-500 shrink-0" />
+              Sign out of your account?
+            </DialogTitle>
+            <DialogDescription>
+              You are about to sign out
+              {user?.email ? ` from ${user.email}` : ""}. Any unsaved changes on this page will be
+              lost, and you will need to sign in again to access your meal plans and pantry.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSignOutDialogOpen(false)}
+              disabled={signingOut}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmSignOut}
+              disabled={signingOut}
+              className="gap-1.5"
+            >
+              {signingOut ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Signing out...</span>
+                </>
+              ) : (
+                <>
+                  <LogOut className="size-4" />
+                  <span>Yes, Sign Out</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }
