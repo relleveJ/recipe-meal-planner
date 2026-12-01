@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, useSyncExternalStore, Suspense } from "react";
 import Link from "next/link";
 import {
   Card,
@@ -21,7 +21,6 @@ import {
   Loader2,
   Calendar,
   Sparkles,
-  CloudSun,
   Thermometer,
   CloudRain,
   PieChart,
@@ -38,6 +37,7 @@ import {
 } from "lucide-react";
 import { mondayOf } from "@/lib/dates";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
+import { WeatherScene, getWeatherCondition } from "@/components/weather-scene";
 
 type MealItem = {
   id: string;
@@ -65,8 +65,9 @@ const SLOTS = [
   { value: "snack", label: "Snack", icon: Coffee, color: "text-pink-500" },
 ] as const;
 
+const emptySubscribe = () => () => {};
+
 function getTodayString(): string {
-  if (typeof window === "undefined") return "2026-11-23";
   const d = new Date();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -75,7 +76,6 @@ function getTodayString(): string {
 }
 
 function getFormattedDate(): string {
-  if (typeof window === "undefined") return "Today";
   return new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -85,8 +85,13 @@ function getFormattedDate(): string {
 }
 
 function DashboardContent() {
-  const [todayStr] = useState<string>(getTodayString);
-  const [dateFormatted] = useState<string>(getFormattedDate);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const todayStr = isClient ? getTodayString() : "2026-11-23";
+  const dateFormatted = isClient ? getFormattedDate() : "Today";
 
   const [todayMeals, setTodayMeals] = useState<MealItem[]>([]);
   const [weekMeals, setWeekMeals] = useState<MealItem[]>([]);
@@ -123,6 +128,7 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isClient) return;
     let active = true;
 
     async function loadDashboardData() {
@@ -223,7 +229,7 @@ function DashboardContent() {
     return () => {
       active = false;
     };
-  }, [todayStr]);
+  }, [isClient, todayStr]);
 
   function renderStatusBadge(status: DayCalorieStatus) {
     switch (status) {
@@ -509,7 +515,7 @@ function DashboardContent() {
           </div>
 
           {/* ================= SECOND ROW: TODAY'S SCHEDULE & WEATHER ================= */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start">
             {/* Today's Meals Card */}
             <Card className="lg:col-span-2 border-border/80">
               <CardHeader>
@@ -656,16 +662,22 @@ function DashboardContent() {
               {weatherInfo ? (
                 <Card className="border-border/80">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-base flex items-center justify-between">
-                      <span className="flex items-center gap-2">
-                        <CloudSun className="size-4 text-amber-500" />
+                    <CardTitle className="text-base flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2.5">
+                        <WeatherScene
+                          size="sm"
+                          temperatureC={weatherInfo.temperatureC}
+                          rainChancePercent={weatherInfo.rainChancePercent}
+                        />
                         <span>Weather & Pairing</span>
                       </span>
                       <Badge variant="secondary" className="text-xs font-normal">
                         {weatherInfo.city}
                       </Badge>
                     </CardTitle>
-                    <CardDescription>Real-time climate-informed meal pairing</CardDescription>
+                    <CardDescription>
+                      {getWeatherCondition(weatherInfo.temperatureC, weatherInfo.rainChancePercent).label} • Climate-informed meal pairing
+                    </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3 text-sm">
                     <div className="flex items-center justify-between text-muted-foreground text-xs p-2.5 rounded-lg bg-muted/30 border">

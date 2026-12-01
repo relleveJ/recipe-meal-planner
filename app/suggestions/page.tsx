@@ -14,7 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  CloudSun,
   CloudRain,
   Thermometer,
   GlassWater,
@@ -23,11 +22,21 @@ import {
   Sparkles,
   UtensilsCrossed,
   Package,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import type { Weather } from "@/lib/services/openmeteo";
 import type { RecipeSummary } from "@/lib/services/themealdb";
 import type { DrinkSummary } from "@/lib/services/thecocktaildb";
 import { DrinkDetailDialog, useDrinkDetail } from "@/components/drink-detail-dialog";
+import { PaginationControls } from "@/components/pagination-controls";
+import { WeatherScene } from "@/components/weather-scene";
+
+const PANTRY_PER_PAGE = 6;
+const DRINKS_COMPACT_LIMIT = 3;
+const DRINKS_PER_PAGE = 6;
 
 const DEFAULT_CATEGORIES = [
   "Chicken",
@@ -58,12 +67,16 @@ function SuggestionsContent() {
 
   const [drinks, setDrinks] = useState<DrinkSummary[]>([]);
   const [drinksLoading, setDrinksLoading] = useState(true);
+  const [showDrinks, setShowDrinks] = useState(true);
+  const [drinksExpanded, setDrinksExpanded] = useState(false);
+  const [drinksPage, setDrinksPage] = useState(1);
 
   const [pantryData, setPantryData] = useState<{
     recipes: PantrySuggestion[];
     pantryCount: number;
   } | null>(null);
   const [pantryLoading, setPantryLoading] = useState(true);
+  const [pantryPage, setPantryPage] = useState(1);
   const {
     viewingDrink,
     loading: drinkDetailLoading,
@@ -154,27 +167,33 @@ function SuggestionsContent() {
       ) : weatherData ? (
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-xl flex items-center gap-2">
-                <CloudSun className="size-5 text-amber-500" />
-                <span>Weather in {weatherData.weather.city}</span>
-              </CardTitle>
-              <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <WeatherScene
+                  size="md"
+                  temperatureC={weatherData.weather.temperatureC}
+                  rainChancePercent={weatherData.weather.rainChancePercent}
+                />
+                <div>
+                  <CardTitle className="text-xl">Weather in {weatherData.weather.city}</CardTitle>
+                  <CardDescription className="mt-0.5">
+                    Suggested categories for today:{" "}
+                    <strong className="text-foreground">{weatherData.categories.join(", ")}</strong>
+                  </CardDescription>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs rounded-lg border bg-muted/30 px-3 py-2">
                 <span className="flex items-center gap-1 font-semibold text-foreground">
                   <Thermometer className="size-3.5 text-red-500" />
                   {weatherData.weather.temperatureC}°C
                 </span>
-                <span>•</span>
+                <span className="text-border">|</span>
                 <span className="flex items-center gap-1 text-muted-foreground">
                   <CloudRain className="size-3.5 text-blue-500" />
                   {weatherData.weather.rainChancePercent}% Rain
                 </span>
               </div>
             </div>
-            <CardDescription>
-              Suggested categories for today:{" "}
-              <strong className="text-foreground">{weatherData.categories.join(", ")}</strong>
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <h3 className="text-sm font-semibold">Recommended Meals</h3>
@@ -298,99 +317,195 @@ function SuggestionsContent() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {pantryData.recipes.map((recipe) => (
-                  <Link
-                    key={recipe.id}
-                    href={`/recipes/${recipe.id}`}
-                    className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-primary/50"
-                  >
-                    {recipe.image && (
-                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
-                        <Image
-                          src={recipe.image}
-                          alt={recipe.title}
-                          fill
-                          sizes="(max-width: 768px) 100vw, 33vw"
-                          className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                          unoptimized
-                        />
-                      </div>
-                    )}
-                    <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-                      <p className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors">
-                        {recipe.title}
-                      </p>
-                      <div className="flex flex-wrap gap-1">
-                        {recipe.matches.map((m) => (
-                          <Badge key={m} variant="secondary" className="text-[10px] capitalize">
-                            Uses {m}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
+              <div className="space-y-4">
+                {pantryData.recipes.length > PANTRY_PER_PAGE && (
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Showing matched pantry recipes</span>
+                    <Badge variant="outline" className="text-[11px] font-medium">
+                      Page {pantryPage} of {Math.ceil(pantryData.recipes.length / PANTRY_PER_PAGE)}
+                    </Badge>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                  {pantryData.recipes
+                    .slice((pantryPage - 1) * PANTRY_PER_PAGE, pantryPage * PANTRY_PER_PAGE)
+                    .map((recipe) => (
+                      <Link
+                        key={recipe.id}
+                        href={`/recipes/${recipe.id}`}
+                        className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-primary/50"
+                      >
+                        {recipe.image && (
+                          <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                            <Image
+                              src={recipe.image}
+                              alt={recipe.title}
+                              fill
+                              sizes="(max-width: 768px) 100vw, 33vw"
+                              className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                              unoptimized
+                            />
+                          </div>
+                        )}
+                        <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                          <p className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors">
+                            {recipe.title}
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {recipe.matches.map((m) => (
+                              <Badge key={m} variant="secondary" className="text-[10px] capitalize">
+                                Uses {m}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                </div>
+                <PaginationControls
+                  currentPage={pantryPage}
+                  totalItems={pantryData.recipes.length}
+                  pageSize={PANTRY_PER_PAGE}
+                  itemLabel="pantry recipes"
+                  onPageChange={setPantryPage}
+                />
               </div>
             )}
           </CardContent>
         </Card>
       )}
 
-      {/* Drink Suggestions Card (FR-14) - hidden if call fails */}
+      {/* Drink Suggestions Card (FR-14) - user can limit, paginate, or hide */}
       {!drinksLoading && drinks.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <GlassWater className="size-5 text-blue-500" />
-              <span>Refreshing Non-Alcoholic Drinks</span>
-            </CardTitle>
-            <CardDescription>
-              Pair your meals with delicious mocktails and beverages from TheCocktailDB.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {drinks.map((drink) => (
-                <button
-                  key={drink.id}
-                  type="button"
-                  onClick={() => openDrink(drink)}
-                  className="group flex items-center gap-3 rounded-lg border bg-card p-3 text-left shadow-2xs cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/40 hover:bg-muted/30"
-                >
-                  {drink.image && (
-                    <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
-                      <Image
-                        src={drink.image}
-                        alt={drink.name}
-                        fill
-                        sizes="56px"
-                        className="object-cover transition-transform duration-300 group-hover:scale-105"
-                        unoptimized
-                      />
-                    </div>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <GlassWater className="size-5 text-blue-500" />
+                  <span>Refreshing Non-Alcoholic Drinks</span>
+                  {showDrinks && drinksExpanded && drinks.length > DRINKS_PER_PAGE && (
+                    <Badge variant="outline" className="text-[11px] font-normal ml-1">
+                      Page {drinksPage} of {Math.ceil(drinks.length / DRINKS_PER_PAGE)}
+                    </Badge>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold transition-colors group-hover:text-primary">
-                      {drink.name}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <Badge variant="secondary" className="text-[10px] font-normal">
-                        Non-Alcoholic
-                      </Badge>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
-                        <span>View Prep</span>
-                        <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              ))}
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  {showDrinks
+                    ? "Pair your meals with mocktails and beverages from TheCocktailDB."
+                    : "Drink suggestions are hidden. Click Show Drinks to browse pairings."}
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {showDrinks && drinks.length > DRINKS_COMPACT_LIMIT && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setDrinksExpanded((prev) => !prev);
+                      setDrinksPage(1);
+                    }}
+                    className="gap-1.5 text-xs"
+                  >
+                    {drinksExpanded ? (
+                      <>
+                        <ChevronUp className="size-3.5" />
+                        <span>Show Fewer ({DRINKS_COMPACT_LIMIT})</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="size-3.5" />
+                        <span>See More ({drinks.length})</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={showDrinks ? "ghost" : "outline"}
+                  size="sm"
+                  onClick={() => setShowDrinks((prev) => !prev)}
+                  className="gap-1.5 text-xs"
+                >
+                  {showDrinks ? (
+                    <>
+                      <EyeOff className="size-3.5" />
+                      <span>Hide</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="size-3.5" />
+                      <span>Show Drinks</span>
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
-          </CardContent>
-          <CardFooter className="border-t pt-3 text-xs text-muted-foreground">
-            <span>Beverage data from TheCocktailDB</span>
-          </CardFooter>
+          </CardHeader>
+          {showDrinks && (
+            <>
+              <CardContent>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  {(drinksExpanded
+                    ? drinks.slice((drinksPage - 1) * DRINKS_PER_PAGE, drinksPage * DRINKS_PER_PAGE)
+                    : drinks.slice(0, DRINKS_COMPACT_LIMIT)
+                  ).map((drink) => (
+                    <button
+                      key={drink.id}
+                      type="button"
+                      onClick={() => openDrink(drink)}
+                      className="group flex items-center gap-3 rounded-lg border bg-card p-3 text-left shadow-2xs cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/40 hover:bg-muted/30"
+                    >
+                      {drink.image && (
+                        <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                          <Image
+                            src={drink.image}
+                            alt={drink.name}
+                            fill
+                            sizes="56px"
+                            className="object-cover transition-transform duration-300 group-hover:scale-105"
+                            unoptimized
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold transition-colors group-hover:text-primary">
+                          {drink.name}
+                        </p>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <Badge variant="secondary" className="text-[10px] font-normal">
+                            Non-Alcoholic
+                          </Badge>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                            <span>View Prep</span>
+                            <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                {drinksExpanded && (
+                  <PaginationControls
+                    currentPage={drinksPage}
+                    totalItems={drinks.length}
+                    pageSize={DRINKS_PER_PAGE}
+                    itemLabel="drinks"
+                    onPageChange={setDrinksPage}
+                  />
+                )}
+              </CardContent>
+              <CardFooter className="border-t pt-3 flex items-center justify-between text-xs text-muted-foreground">
+                <span>Beverage data from TheCocktailDB</span>
+                {!drinksExpanded && drinks.length > DRINKS_COMPACT_LIMIT && (
+                  <span>
+                    Showing {DRINKS_COMPACT_LIMIT} of {drinks.length} drinks
+                  </span>
+                )}
+              </CardFooter>
+            </>
+          )}
         </Card>
       )}
 

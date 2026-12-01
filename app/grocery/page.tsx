@@ -40,6 +40,8 @@ import { toast } from "sonner";
 import { mondayOf, addDays } from "@/lib/dates";
 import { getIngredientMetadata, getIngredientImageUrl } from "@/lib/ingredient-metadata";
 import { PaginationControls } from "@/components/pagination-controls";
+import { CalendarMonthDialog } from "@/components/calendar-month-dialog";
+import { WeekIndicator, formatWeekRange, getLocalTodayStr } from "@/components/week-indicator";
 
 type GroceryItem = {
   key: string;
@@ -134,8 +136,7 @@ function GroceryContent() {
 
   function handleThisWeek() {
     setLoading(true);
-    const todayStr = new Date().toISOString().split("T")[0];
-    setCurrentMonday(mondayOf(todayStr));
+    setCurrentMonday(mondayOf(getLocalTodayStr()));
   }
 
   // Toggle checkbox with real-time two-way sync across Grouped and Consolidated views (FR-10)
@@ -353,21 +354,26 @@ function GroceryContent() {
       </div>
 
       {/* Week navigation (hidden in print) */}
-      <div className="flex items-center justify-between border-b pb-4 print:hidden">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
+        <div className="flex items-center gap-1.5">
           <Button variant="outline" size="sm" onClick={handlePrevWeek} aria-label="Previous week">
             <ChevronLeft className="size-4" />
+          </Button>
+          <CalendarMonthDialog
+            currentMonday={currentMonday}
+            onSelectWeek={(newMonday) => {
+              setLoading(true);
+              setCurrentMonday(newMonday);
+            }}
+          />
+          <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
+            <ChevronRight className="size-4" />
           </Button>
           <Button variant="outline" size="sm" onClick={handleThisWeek}>
             This Week
           </Button>
-          <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
-            <ChevronRight className="size-4" />
-          </Button>
         </div>
-        <div className="text-xs font-semibold rounded-md bg-muted px-3 py-1.5">
-          Week of {currentMonday}
-        </div>
+        <WeekIndicator currentMonday={currentMonday} onJumpToThisWeek={handleThisWeek} />
       </div>
 
       {/* View Switcher: "By Recipe (with Image)" vs "Consolidated List" (hidden in print) */}
@@ -409,7 +415,7 @@ function GroceryContent() {
       {/* Printable Header (Visible ONLY on print) */}
       <div className="hidden print:block mb-6 border-b pb-4">
         <h1 className="text-2xl font-bold">Recipe and Meal Planner - Grocery List</h1>
-        <p className="text-sm text-gray-600">Week of {currentMonday}</p>
+        <p className="text-sm text-gray-600">Week of {formatWeekRange(currentMonday)}</p>
       </div>
 
       {/* Loading State */}

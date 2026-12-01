@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import {
   UtensilsCrossed,
@@ -24,8 +25,10 @@ import {
   Mail,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Reveal } from "@/components/reveal";
+import { SpotlightCard } from "@/components/spotlight-card";
 
 // Sample Featured Recipes for Carousel
 const FEATURED_RECIPES = [
@@ -170,6 +173,43 @@ export default function Home() {
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  // Mouse-following ambient cursor & subtle parallax tracking (zero React re-renders)
+  const pageRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "touch") return;
+    const x = e.clientX;
+    const y = e.clientY;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      const el = pageRef.current;
+      if (!el) return;
+      const vw = window.innerWidth || 1;
+      const vh = window.innerHeight || 1;
+      const normX = (x / vw - 0.5) * 2;
+      const normY = (y / vh - 0.5) * 2;
+      el.style.setProperty("--cursor-x", `${x}px`);
+      el.style.setProperty("--cursor-y", `${y}px`);
+      el.style.setProperty("--cursor-opacity", "1");
+      el.style.setProperty("--parallax-x", `${(normX * 18).toFixed(1)}px`);
+      el.style.setProperty("--parallax-y", `${(normY * 14).toFixed(1)}px`);
+    });
+  }
+
+  function handlePointerLeave() {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    pageRef.current?.style.setProperty("--cursor-opacity", "0");
+    pageRef.current?.style.setProperty("--parallax-x", "0px");
+    pageRef.current?.style.setProperty("--parallax-y", "0px");
+  }
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.muted = true;
@@ -200,33 +240,60 @@ export default function Home() {
   }, [isQuotePaused]);
 
   return (
-    <div className="flex flex-col min-h-screen">
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-primary/8 via-background to-background py-16 sm:py-24 border-b">
-        {/* Ambient Decorative Glows */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-72 w-[42rem] rounded-full bg-primary/10 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-0 h-56 w-56 rounded-full bg-orange-500/10 blur-3xl"
-        />
+    <div
+      ref={pageRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className="relative flex flex-col min-h-screen overflow-x-clip bg-background"
+    >
+      {/* Smooth Mouse-Following Ambient Cursor Aura across the entire landing canvas */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 motion-reduce:hidden"
+        style={{
+          opacity: "var(--cursor-opacity, 0)",
+          background:
+            "radial-gradient(560px circle at var(--cursor-x, 50%) var(--cursor-y, 240px), color-mix(in oklab, var(--primary) 11%, transparent), color-mix(in oklab, #f97316 5%, transparent) 38%, transparent 72%)",
+        }}
+      />
 
-        <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+      {/* Seamless Floating Background Orbs (no section edges or horizontal seams) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div
+          className="absolute -top-32 left-1/2 -translate-x-1/2 h-96 w-[46rem] rounded-full bg-primary/10 blur-3xl transition-transform duration-500 ease-out motion-reduce:transform-none"
+          style={{
+            transform: "translate3d(calc(-50% + var(--parallax-x, 0px)), var(--parallax-y, 0px), 0)",
+          }}
+        />
+        <div
+          className="animate-float-slow absolute top-[26rem] -right-24 h-80 w-80 rounded-full bg-orange-500/8 blur-3xl"
+        />
+        <div
+          className="animate-float-slow absolute top-[72rem] -left-24 h-80 w-80 rounded-full bg-primary/8 blur-3xl"
+          style={{ animationDelay: "2.5s" }}
+        />
+        <div
+          className="animate-float-slow absolute bottom-24 right-1/4 h-72 w-72 rounded-full bg-amber-500/8 blur-3xl"
+          style={{ animationDelay: "4s" }}
+        />
+      </div>
+
+      {/* 1. HERO SECTION */}
+      <section className="relative z-10 pt-16 pb-14 sm:pt-24 sm:pb-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col items-center text-center space-y-6 max-w-3xl mx-auto animate-fade-in-up">
             <Badge
               variant="outline"
-              className="gap-1.5 px-3 py-1 text-xs font-medium bg-background/80 backdrop-blur-xs border-primary/25 shadow-2xs"
+              className="gap-1.5 px-3.5 py-1 text-xs font-medium bg-background/70 backdrop-blur-md border-primary/25 shadow-2xs transition-transform duration-300 hover:scale-105"
             >
-              <Sparkles className="size-3.5 text-primary" />
+              <Sparkles className="size-3.5 text-primary animate-pulse" />
               <span>All-in-One Culinary &amp; Nutrition Workspace</span>
             </Badge>
 
             {/* Main Headline */}
             <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl text-foreground leading-[1.1]">
               Cook smarter. Eat healthier.{" "}
-              <span className="bg-gradient-to-r from-primary via-orange-500 to-amber-500 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-primary via-orange-500 to-amber-500 animate-shimmer-flow bg-clip-text text-transparent">
                 Save time every week.
               </span>
             </h1>
@@ -239,7 +306,7 @@ export default function Home() {
             {/* Hero Action Buttons */}
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link href="/recipes">
-                <Button size="lg" className="group gap-2 shadow-sm font-semibold h-11 px-6 hover:shadow-md">
+                <Button size="lg" className="group gap-2 shadow-sm font-semibold h-11 px-6 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
                   <UtensilsCrossed className="size-4 transition-transform duration-200 group-hover:rotate-6" />
                   <span>Explore Recipes</span>
                   <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
@@ -249,7 +316,7 @@ export default function Home() {
                 <Button
                   size="lg"
                   variant="outline"
-                  className="group gap-2 font-semibold h-11 px-6 hover:border-primary/40 hover:bg-primary/5"
+                  className="group gap-2 font-semibold h-11 px-6 bg-background/60 backdrop-blur-sm hover:border-primary/40 hover:bg-primary/5 hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <Calendar className="size-4 text-primary transition-transform duration-200 group-hover:scale-110" />
                   <span>Weekly Planner</span>
@@ -267,7 +334,7 @@ export default function Home() {
               ].map(({ icon: Icon, label }) => (
                 <span
                   key={label}
-                  className="inline-flex items-center gap-1.5 rounded-full border bg-card/80 px-3 py-1 shadow-2xs transition-colors hover:border-primary/40 hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/70 backdrop-blur-sm px-3.5 py-1 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:text-foreground hover:shadow-xs"
                 >
                   <Icon className="size-3 text-primary" />
                   <span>{label}</span>
@@ -279,12 +346,13 @@ export default function Home() {
       </section>
 
       {/* 2. INTERACTIVE FEATURED RECIPES CAROUSEL */}
-      <section className="py-14 sm:py-20 bg-muted/20 border-b">
-        <div
-          className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6"
-          onMouseEnter={() => setIsRecipePaused(true)}
-          onMouseLeave={() => setIsRecipePaused(false)}
-        >
+      <section className="relative z-10 py-14 sm:py-20">
+        <Reveal>
+          <div
+            className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6"
+            onMouseEnter={() => setIsRecipePaused(true)}
+            onMouseLeave={() => setIsRecipePaused(false)}
+          >
           {/* Section Header + Carousel Controls */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -445,8 +513,8 @@ export default function Home() {
                   aria-label={`Show ${recipe.title}`}
                   className={`group flex items-center gap-2.5 rounded-xl border p-2 text-left cursor-pointer transition-all duration-200 ${
                     isActive
-                      ? "border-primary bg-card shadow-sm ring-1 ring-primary/20 -translate-y-0.5"
-                      : "border-border/70 bg-background/70 hover:bg-card hover:border-primary/40 hover:-translate-y-0.5"
+                      ? "border-primary bg-card/90 shadow-sm ring-1 ring-primary/20 -translate-y-0.5"
+                      : "border-border/60 bg-card/45 backdrop-blur-xs hover:bg-card/90 hover:border-primary/40 hover:-translate-y-0.5"
                   }`}
                 >
                   <div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-muted">
@@ -475,14 +543,15 @@ export default function Home() {
             })}
           </div>
         </div>
+        </Reveal>
       </section>
 
       {/* 3. COOKING INSPIRATION VIDEO & CULINARY MASTERY */}
-      <section className="py-14 sm:py-20 border-b">
+      <section className="relative z-10 py-14 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* Video Player Card */}
-            <div className="lg:col-span-7">
+            <Reveal className="lg:col-span-7">
               <div className="relative rounded-2xl overflow-hidden border bg-black shadow-md aspect-video group transition-shadow duration-300 hover:shadow-xl">
                 <video
                   ref={videoRef}
@@ -578,10 +647,10 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </div>
+            </Reveal>
 
             {/* Culinary Wisdom Card */}
-            <div className="lg:col-span-5 space-y-6">
+            <Reveal delayMs={120} className="lg:col-span-5 space-y-6">
               <div className="space-y-2">
                 <Badge variant="outline" className="text-xs font-semibold text-primary uppercase tracking-wide">
                   Kitchen Mastery
@@ -595,7 +664,7 @@ export default function Home() {
               </div>
 
               <div className="space-y-3">
-                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-primary/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border border-border/70 bg-card/75 backdrop-blur-xs transition-all duration-200 hover:border-primary/40 hover:bg-card hover:translate-x-1 hover:shadow-xs">
                   <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <ChefHat className="size-4" />
                   </div>
@@ -607,7 +676,7 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-orange-500/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border border-border/70 bg-card/75 backdrop-blur-xs transition-all duration-200 hover:border-orange-500/40 hover:bg-card hover:translate-x-1 hover:shadow-xs">
                   <div className="size-8 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <Flame className="size-4" />
                   </div>
@@ -619,7 +688,7 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="group flex items-start gap-3 p-3.5 rounded-xl border bg-card transition-all duration-200 hover:border-green-500/40 hover:bg-muted/30 hover:translate-x-1 hover:shadow-xs">
+                <div className="group flex items-start gap-3 p-3.5 rounded-xl border border-border/70 bg-card/75 backdrop-blur-xs transition-all duration-200 hover:border-green-500/40 hover:bg-card hover:translate-x-1 hover:shadow-xs">
                   <div className="size-8 rounded-lg bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-110">
                     <Salad className="size-4" />
                   </div>
@@ -638,158 +707,171 @@ export default function Home() {
                   <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>
               </Link>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>
 
-      {/* 4. INSPIRATIONAL COOKING QUOTES CAROUSEL */}
+      {/* 4. INSPIRATIONAL COOKING QUOTES CAROUSEL (Floating Seamless Card) */}
       <section
-        className="py-12 sm:py-14 bg-muted/40 border-b"
+        className="relative z-10 py-10 sm:py-14 px-4 sm:px-6"
         onMouseEnter={() => setIsQuotePaused(true)}
         onMouseLeave={() => setIsQuotePaused(false)}
       >
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
-          <Quote className="size-8 mx-auto text-primary/70" />
+        <Reveal>
+          <div className="mx-auto max-w-4xl rounded-3xl border border-border/60 bg-card/55 backdrop-blur-md px-5 py-10 sm:px-10 text-center space-y-5 shadow-xs transition-colors duration-300 hover:border-primary/25">
+            <Quote className="size-8 mx-auto text-primary/70" />
 
-          <div className="relative flex items-center">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() =>
-                setActiveQuote((prev) => (prev - 1 + COOKING_QUOTES.length) % COOKING_QUOTES.length)
-              }
-              aria-label="Previous quote"
-              className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-
-            <div className="overflow-hidden flex-1">
-              <div
-                className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                style={{ transform: `translateX(-${activeQuote * 100}%)` }}
+            <div className="relative flex items-center">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() =>
+                  setActiveQuote((prev) => (prev - 1 + COOKING_QUOTES.length) % COOKING_QUOTES.length)
+                }
+                aria-label="Previous quote"
+                className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
               >
-                {COOKING_QUOTES.map((item) => (
-                  <div
-                    key={item.author}
-                    className="w-full shrink-0 min-h-[96px] flex flex-col items-center justify-center space-y-2 px-4"
-                  >
-                    <blockquote className="text-lg sm:text-xl font-medium italic text-foreground max-w-2xl leading-relaxed">
-                      &ldquo;{item.quote}&rdquo;
-                    </blockquote>
-                    <p className="text-xs font-semibold text-primary">
-                      — {item.author},{" "}
-                      <span className="font-normal text-muted-foreground">{item.role}</span>
-                    </p>
-                  </div>
-                ))}
+                <ChevronLeft className="size-4" />
+              </Button>
+
+              <div className="overflow-hidden flex-1">
+                <div
+                  className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ transform: `translateX(-${activeQuote * 100}%)` }}
+                >
+                  {COOKING_QUOTES.map((item) => (
+                    <div
+                      key={item.author}
+                      className="w-full shrink-0 min-h-[96px] flex flex-col items-center justify-center space-y-2 px-4"
+                    >
+                      <blockquote className="text-lg sm:text-xl font-medium italic text-foreground max-w-2xl leading-relaxed">
+                        &ldquo;{item.quote}&rdquo;
+                      </blockquote>
+                      <p className="text-xs font-semibold text-primary">
+                        — {item.author},{" "}
+                        <span className="font-normal text-muted-foreground">{item.role}</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setActiveQuote((prev) => (prev + 1) % COOKING_QUOTES.length)}
+                aria-label="Next quote"
+                className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
             </div>
 
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setActiveQuote((prev) => (prev + 1) % COOKING_QUOTES.length)}
-              aria-label="Next quote"
-              className="hidden sm:inline-flex shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
+            <div className="flex items-center justify-center gap-1.5">
+              {COOKING_QUOTES.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveQuote(idx)}
+                  className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${
+                    idx === activeQuote
+                      ? "w-6 bg-primary"
+                      : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/70"
+                  }`}
+                  aria-label={`Show quote ${idx + 1}`}
+                />
+              ))}
+            </div>
           </div>
-
-          <div className="flex items-center justify-center gap-1.5">
-            {COOKING_QUOTES.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActiveQuote(idx)}
-                className={`h-2 rounded-full cursor-pointer transition-all duration-300 ${
-                  idx === activeQuote
-                    ? "w-6 bg-primary"
-                    : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/70"
-                }`}
-                aria-label={`Show quote ${idx + 1}`}
-              />
-            ))}
-          </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* 5. AVAILABLE FUNCTIONS & CORE MODULES */}
-      <section className="py-16 sm:py-24 border-b">
+      <section className="relative z-10 py-14 sm:py-22">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-12">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
+          <Reveal className="text-center space-y-2 max-w-2xl mx-auto">
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
               Built for Real Home Kitchens
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
               Every tool works together: your meal plan generates your grocery list, your pantry subtracts what you own, and nutrition calculates in real time.
             </p>
-          </div>
+          </Reveal>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {CORE_FEATURES.map((feat) => {
+            {CORE_FEATURES.map((feat, idx) => {
               const Icon = feat.icon;
               return (
-                <Link key={feat.title} href={feat.href} className="group block">
-                  <Card className="flex flex-col justify-between h-full border-border/80 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg hover:border-primary/40">
-                    <CardHeader className="p-5 pb-3 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-110 group-hover:rotate-3 shadow-2xs">
-                          <Icon className="size-5" />
+                <Reveal key={feat.title} delayMs={idx * 70}>
+                  <Link href={feat.href} className="group block h-full">
+                    <SpotlightCard className="h-full border-border/70 bg-card/70 backdrop-blur-xs transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg hover:border-primary/40">
+                      <CardHeader className="p-5 pb-3 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-110 group-hover:rotate-3 shadow-2xs">
+                            <Icon className="size-5" />
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className="text-[11px] font-medium transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                          >
+                            {feat.badge}
+                          </Badge>
                         </div>
-                        <Badge
-                          variant="secondary"
-                          className="text-[11px] font-medium transition-colors group-hover:bg-primary/10 group-hover:text-primary"
-                        >
-                          {feat.badge}
-                        </Badge>
+                        <CardTitle className="text-base font-bold text-foreground group-hover:text-primary transition-colors">
+                          {feat.title}
+                        </CardTitle>
+                        <CardDescription className="text-xs leading-relaxed text-muted-foreground">
+                          {feat.description}
+                        </CardDescription>
+                      </CardHeader>
+                      <div className="p-5 pt-0">
+                        <div className="flex items-center text-xs font-medium text-primary gap-1">
+                          <span>Explore</span>
+                          <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-1.5" />
+                        </div>
                       </div>
-                      <CardTitle className="text-base font-bold text-foreground group-hover:text-primary transition-colors">
-                        {feat.title}
-                      </CardTitle>
-                      <CardDescription className="text-xs leading-relaxed text-muted-foreground">
-                        {feat.description}
-                      </CardDescription>
-                    </CardHeader>
-                    <div className="p-5 pt-0">
-                      <div className="flex items-center text-xs font-medium text-primary gap-1">
-                        <span>Explore</span>
-                        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-1.5" />
-                      </div>
-                    </div>
-                  </Card>
-                </Link>
+                    </SpotlightCard>
+                  </Link>
+                </Reveal>
               );
             })}
           </div>
         </div>
       </section>
 
-      {/* 6. CALL TO ACTION BANNER */}
-      <section className="relative overflow-hidden py-16 sm:py-20 bg-gradient-to-r from-primary/10 via-primary/5 to-background">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
-        />
-        <div className="relative mx-auto max-w-4xl px-4 sm:px-6 text-center space-y-5">
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-            Ready to plan this week&apos;s culinary journey?
-          </h2>
-          <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto">
-            Organize recipes, balance your nutrition goals, and never double-buy ingredients again.
-          </p>
-          <div className="pt-2">
-            <Link href="/planner">
-              <Button size="lg" className="group gap-2 font-semibold shadow-sm px-7 hover:shadow-md">
-                <Calendar className="size-4 transition-transform duration-200 group-hover:scale-110" />
-                <span>Get Started with Weekly Planner</span>
-                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
-              </Button>
-            </Link>
+      {/* 6. CALL TO ACTION BANNER (Floating Seamless Card) */}
+      <section className="relative z-10 pt-4 pb-16 sm:pt-8 sm:pb-24 px-4 sm:px-6">
+        <Reveal>
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/12 via-card/85 to-orange-500/10 backdrop-blur-md px-6 py-12 sm:py-16 text-center shadow-sm transition-all duration-300 hover:border-primary/35 hover:shadow-md">
+            <div
+              aria-hidden="true"
+              className="animate-float-slow pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-primary/15 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="animate-float-slow pointer-events-none absolute -left-16 -bottom-16 h-52 w-52 rounded-full bg-orange-500/15 blur-3xl"
+              style={{ animationDelay: "3s" }}
+            />
+            <div className="relative space-y-5 max-w-2xl mx-auto">
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Ready to plan this week&apos;s culinary journey?
+              </h2>
+              <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto">
+                Organize recipes, balance your nutrition goals, and never double-buy ingredients again.
+              </p>
+              <div className="pt-2">
+                <Link href="/planner">
+                  <Button size="lg" className="group gap-2 font-semibold shadow-sm px-7 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
+                    <Calendar className="size-4 transition-transform duration-200 group-hover:scale-110" />
+                    <span>Get Started with Weekly Planner</span>
+                    <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
           </div>
-        </div>
+        </Reveal>
       </section>
     </div>
   );

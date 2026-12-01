@@ -149,6 +149,64 @@
   }
 }
 
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) scale(1.04);
+  }
+}
+
+@keyframes shimmerFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rainDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.8);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px) scaleY(1);
+  }
+}
+
+@keyframes weatherDrift {
+  0%,
+  100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes sunSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -158,12 +216,38 @@
   animation: slideProgress 5s linear forwards;
 }
 
+.animate-float-slow {
+  animation: floatSlow 9s ease-in-out infinite;
+}
+
+.animate-shimmer-flow {
+  background-size: 200% 200%;
+  animation: shimmerFlow 6s ease infinite;
+}
+
+.animate-rain-drop {
+  animation: rainDrop 1.2s ease-in infinite;
+}
+
+.animate-weather-drift {
+  animation: weatherDrift 4s ease-in-out infinite;
+}
+
+.animate-sun-spin {
+  animation: sunSpin 18s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .animate-fade-in-up,
-  .animate-slide-progress {
+  .animate-slide-progress,
+  .animate-float-slow,
+  .animate-shimmer-flow,
+  .animate-rain-drop,
+  .animate-weather-drift,
+  .animate-sun-spin {
     animation: none !important;
   }
 }

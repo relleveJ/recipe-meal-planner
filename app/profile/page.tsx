@@ -366,7 +366,7 @@ export default function ProfilePage() {
             Update your public profile details and daily calorie goals.
           </CardDescription>
         </CardHeader>
-        <form onSubmit={handleProfileSubmit}>
+        <form onSubmit={handleProfileSubmit} className="flex flex-col gap-4">
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="profile-email">Email address</Label>
@@ -533,7 +533,7 @@ export default function ProfilePage() {
             Update your account password. Requires your current password for security verification.
           </CardDescription>
         </CardHeader>
-        <form onSubmit={handlePasswordSubmit}>
+        <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-4">
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="current-password">Current password</Label>

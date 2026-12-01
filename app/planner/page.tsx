@@ -55,6 +55,7 @@ import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 import { CalendarMonthDialog } from "@/components/calendar-month-dialog";
+import { WeekIndicator, getLocalTodayStr } from "@/components/week-indicator";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
 
 type MealItem = {
@@ -507,9 +508,13 @@ function PlannerContent() {
               <ChevronRight className="size-4" />
             </Button>
           </div>
-          <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-xs font-semibold">
-            Week of {currentMonday || "..."}
-          </div>
+          <WeekIndicator
+            currentMonday={currentMonday}
+            onJumpToThisWeek={() => {
+              setLoading(true);
+              setCurrentMonday(mondayOf(getLocalTodayStr()));
+            }}
+          />
         </div>
       </div>
 
@@ -671,7 +676,7 @@ function PlannerContent() {
             const dateObj = new Date(dateStr + "T00:00:00Z");
             const dayName = dateObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
             const dayFormatted = dateObj.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-            const todayStr = new Date().toISOString().split("T")[0];
+            const todayStr = getLocalTodayStr();
             const isToday = dateStr === todayStr;
             const calPct = calorieGoal && calorieGoal > 0 ? Math.round((dayNutrition.calories / calorieGoal) * 100) : 0;
 
