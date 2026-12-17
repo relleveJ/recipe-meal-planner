@@ -57,9 +57,9 @@ export function CalendarMonthDialog({
     () => false,
   );
 
-  const initialDate = currentMonday ? new Date(currentMonday + "T00:00:00Z") : new Date();
-  const [viewYear, setViewYear] = useState<number>(initialDate.getUTCFullYear());
-  const [viewMonth, setViewMonth] = useState<number>(initialDate.getUTCMonth());
+  const initialDate = currentMonday ? new Date(currentMonday + "T00:00:00Z") : null;
+  const [viewYear, setViewYear] = useState<number>(initialDate ? initialDate.getUTCFullYear() : 2026);
+  const [viewMonth, setViewMonth] = useState<number>(initialDate ? initialDate.getUTCMonth() : 0);
 
   const todayStr = isClient ? getLocalTodayStr() : "";
   const thisWeekMonday = todayStr ? mondayOf(todayStr) : currentMonday;
@@ -192,7 +192,9 @@ export function CalendarMonthDialog({
             <Button variant="outline" size="sm" className="gap-2 font-medium">
               <CalendarIcon className="size-4 text-primary" />
               <span>
-                {MONTH_NAMES[initialDate.getUTCMonth()]} {initialDate.getUTCFullYear()}
+                {initialDate
+                  ? `${MONTH_NAMES[initialDate.getUTCMonth()]} ${initialDate.getUTCFullYear()}`
+                  : "Calendar"}
               </span>
             </Button>
           )

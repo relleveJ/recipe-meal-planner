@@ -167,9 +167,7 @@ export function AddToPlanDialog({
 
   // Form fields
   const initialServingsStr = formatServingNumber(clampServings(defaultServings || 1));
-  const [date, setDate] = useState(
-    defaultDate ?? new Date().toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(defaultDate ?? "");
   const [slot, setSlot] = useState<"breakfast" | "lunch" | "dinner" | "snack">(defaultSlot);
   const [servings, setServings] = useState(initialServingsStr);
   const [submitting, setSubmitting] = useState(false);
@@ -255,6 +253,11 @@ export function AddToPlanDialog({
       }
       if (defaultDate) {
         setDate(defaultDate);
+      } else {
+        const now = new Date();
+        setDate(
+          `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
+        );
       }
       if (defaultSlot) {
         setSlot(defaultSlot);

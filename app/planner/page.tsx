@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore, Suspense } from "react";
 import Link from "next/link";
 import {
   Card,
@@ -120,18 +120,17 @@ const SLOTS = [
 ] as const;
 
 
-function getInitialMonday(): string {
-  if (typeof window === "undefined") return "2026-11-23";
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return mondayOf(`${y}-${m}-${day}`);
-}
+const emptySubscribe = () => () => {};
 
 function PlannerContent() {
-  // Current active Monday date (computed in browser on mount)
-  const [currentMonday, setCurrentMonday] = useState<string>(getInitialMonday);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  // Server and initial hydration both use "", then resolve client local week cleanly with zero mismatch
+  const [selectedMonday, setSelectedMonday] = useState<string | null>(null);
+  const currentMonday = selectedMonday ?? (isClient ? mondayOf(getLocalTodayStr()) : "");
 
   const [items, setItems] = useState<MealItem[]>([]);
   const [daysNutrition, setDaysNutrition] = useState<DayNutrition[]>([]);
@@ -295,12 +294,19 @@ function PlannerContent() {
   }
 
   // Week navigation
+  function selectWeek(nextMonday: string) {
+    setLoading(true);
+    setSelectedMonday(nextMonday);
+  }
+
   function handlePrevWeek() {
-    setCurrentMonday((prev) => addDays(prev, -7));
+    if (!currentMonday) return;
+    selectWeek(addDays(currentMonday, -7));
   }
 
   function handleNextWeek() {
-    setCurrentMonday((prev) => addDays(prev, 7));
+    if (!currentMonday) return;
+    selectWeek(addDays(currentMonday, 7));
   }
 
   // Confirm Single Meal Delete
@@ -598,8 +604,7 @@ function PlannerContent() {
             <CalendarMonthDialog
               currentMonday={currentMonday}
               onSelectWeek={(newMonday) => {
-                setLoading(true);
-                setCurrentMonday(newMonday);
+                selectWeek(newMonday);
               }}
             />
             <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
@@ -609,8 +614,7 @@ function PlannerContent() {
           <WeekIndicator
             currentMonday={currentMonday}
             onJumpToThisWeek={() => {
-              setLoading(true);
-              setCurrentMonday(mondayOf(getLocalTodayStr()));
+              selectWeek(mondayOf(getLocalTodayStr()));
             }}
           />
         </div>

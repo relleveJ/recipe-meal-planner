@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, useSyncExternalStore, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -74,17 +74,16 @@ type PlannedRecipe = {
 const RECIPES_PER_PAGE = 4;
 const ITEMS_PER_PAGE = 12;
 
-function getInitialMonday(): string {
-  if (typeof window === "undefined") return "2026-11-23";
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return mondayOf(`${y}-${m}-${day}`);
-}
+const emptySubscribe = () => () => {};
 
 function GroceryContent() {
-  const [currentMonday, setCurrentMonday] = useState<string>(getInitialMonday);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const [selectedMonday, setSelectedMonday] = useState<string | null>(null);
+  const currentMonday = selectedMonday ?? (isClient ? mondayOf(getLocalTodayStr()) : "");
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [recipes, setRecipes] = useState<PlannedRecipe[]>([]);
   const [viewMode, setViewMode] = useState<"by-recipe" | "consolidated">("by-recipe");
@@ -95,6 +94,7 @@ function GroceryContent() {
   const [emailing, setEmailing] = useState(false);
 
   useEffect(() => {
+    if (!currentMonday) return;
     let active = true;
 
     async function loadGrocery() {
@@ -124,19 +124,23 @@ function GroceryContent() {
   }, [currentMonday]);
 
   // Week navigation
-  function handlePrevWeek() {
+  function selectWeek(nextMonday: string) {
     setLoading(true);
-    setCurrentMonday((prev) => addDays(prev, -7));
+    setSelectedMonday(nextMonday);
+  }
+
+  function handlePrevWeek() {
+    if (!currentMonday) return;
+    selectWeek(addDays(currentMonday, -7));
   }
 
   function handleNextWeek() {
-    setLoading(true);
-    setCurrentMonday((prev) => addDays(prev, 7));
+    if (!currentMonday) return;
+    selectWeek(addDays(currentMonday, 7));
   }
 
   function handleThisWeek() {
-    setLoading(true);
-    setCurrentMonday(mondayOf(getLocalTodayStr()));
+    selectWeek(mondayOf(getLocalTodayStr()));
   }
 
   // Toggle checkbox with real-time two-way sync across Grouped and Consolidated views (FR-10)
@@ -362,8 +366,7 @@ function GroceryContent() {
           <CalendarMonthDialog
             currentMonday={currentMonday}
             onSelectWeek={(newMonday) => {
-              setLoading(true);
-              setCurrentMonday(newMonday);
+              selectWeek(newMonday);
             }}
           />
           <Button variant="outline" size="sm" onClick={handleNextWeek} aria-label="Next week">
