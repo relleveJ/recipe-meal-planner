@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const patchItemSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD").optional(),
   slot: z.enum(["breakfast", "lunch", "dinner", "snack"]).optional(),
-  servings: z.number().min(0.1).max(20).optional(),
+  servings: z.number().min(1, "Minimum is 1 serving").max(20, "Servings cannot exceed 20").optional(),
   recipeId: z.string().trim().min(1).optional(),
   recipeTitle: z.string().trim().min(1).optional(),
 });

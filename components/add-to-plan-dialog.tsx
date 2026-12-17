@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -25,11 +25,23 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { CalendarPlus, Loader2, Search, Utensils, ChefHat, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { ServingSelector } from "@/components/serving-selector";
+import {
+  DEFAULT_BASE_SERVINGS,
+  clampServings,
+  formatServingNumber,
+  validateServingsInput,
+} from "@/lib/serving-scale";
 
 type RecipeChoice = {
   id: string;
   title: string;
   image?: string | null;
+};
+
+type IngredientPreview = {
+  name: string;
+  measure: string;
 };
 
 type AddToPlanDialogProps = {
@@ -38,6 +50,9 @@ type AddToPlanDialogProps = {
   recipeImage?: string | null;
   defaultDate?: string;
   defaultSlot?: "breakfast" | "lunch" | "dinner" | "snack";
+  defaultServings?: number;
+  baseServings?: number;
+  ingredients?: IngredientPreview[];
   onSuccess?: () => void;
   trigger?: React.ReactNode;
 };
@@ -75,6 +90,9 @@ export function AddToPlanDialog({
   recipeImage: fixedRecipeImage,
   defaultDate,
   defaultSlot = "dinner",
+  defaultServings = 1,
+  baseServings: fixedBaseServings,
+  ingredients: fixedIngredients,
   onSuccess,
   trigger,
 }: AddToPlanDialogProps) {
@@ -148,12 +166,80 @@ export function AddToPlanDialog({
   }
 
   // Form fields
+  const initialServingsStr = formatServingNumber(clampServings(defaultServings || 1));
   const [date, setDate] = useState(
     defaultDate ?? new Date().toISOString().split("T")[0]
   );
   const [slot, setSlot] = useState<"breakfast" | "lunch" | "dinner" | "snack">(defaultSlot);
-  const [servings, setServings] = useState("1");
+  const [servings, setServings] = useState(initialServingsStr);
   const [submitting, setSubmitting] = useState(false);
+
+  // Cached recipe ingredients for live serving recalculation preview
+  const recipeDetailsCache = useRef<
+    Map<string, { baseServings: number; ingredients: IngredientPreview[] }>
+  >(new Map());
+  const [loadedRecipeDetails, setLoadedRecipeDetails] = useState<{
+    recipeId: string;
+    baseServings: number;
+    ingredients: IngredientPreview[];
+  } | null>(null);
+  const [loadingIngredients, setLoadingIngredients] = useState(false);
+
+  const activeRecipeId = selectedRecipe?.id ?? fixedRecipeId ?? null;
+
+  useEffect(() => {
+    if (!open || !activeRecipeId) return;
+
+    if (fixedRecipeId && activeRecipeId === fixedRecipeId && fixedIngredients?.length) {
+      recipeDetailsCache.current.set(fixedRecipeId, {
+        baseServings: fixedBaseServings ?? DEFAULT_BASE_SERVINGS,
+        ingredients: fixedIngredients,
+      });
+      return;
+    }
+
+    const cachedEntry = recipeDetailsCache.current.get(activeRecipeId);
+    if (cachedEntry) {
+      let active = true;
+      Promise.resolve().then(() => {
+        if (active) {
+          setLoadedRecipeDetails({ recipeId: activeRecipeId, ...cachedEntry });
+          setLoadingIngredients(false);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setLoadingIngredients(true);
+    });
+
+    fetch(`/api/v1/recipes/${encodeURIComponent(activeRecipeId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.recipe) return;
+        const details = {
+          baseServings:
+            Number(data.nutrition?.servings) ||
+            Number(data.recipe.servings) ||
+            DEFAULT_BASE_SERVINGS,
+          ingredients: (data.recipe.ingredients ?? []) as IngredientPreview[],
+        };
+        recipeDetailsCache.current.set(activeRecipeId, details);
+        setLoadedRecipeDetails({ recipeId: activeRecipeId, ...details });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingIngredients(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, activeRecipeId, fixedRecipeId, fixedBaseServings, fixedIngredients]);
 
   function handleOpenChange(isOpen: boolean) {
     setOpen(isOpen);
@@ -173,7 +259,7 @@ export function AddToPlanDialog({
       if (defaultSlot) {
         setSlot(defaultSlot);
       }
-      setServings("1");
+      setServings(formatServingNumber(clampServings(defaultServings || 1)));
       setSearchQuery("");
       setSearchResults([]);
     }
@@ -213,11 +299,12 @@ export function AddToPlanDialog({
       return;
     }
 
-    const numServings = parseFloat(servings);
-    if (isNaN(numServings) || numServings <= 0 || numServings > 20) {
-      toast.error("Servings must be between 0.1 and 20");
+    const validation = validateServingsInput(servings);
+    if (!validation.valid || validation.value === null) {
+      toast.error(validation.error || "Servings must be between 1 and 20");
       return;
     }
+    const numServings = validation.value;
 
     const supabase = createClient();
     const {
@@ -283,7 +370,7 @@ export function AddToPlanDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-2">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 py-2">
           {/* Recipe Selection */}
           {!fixedRecipeId && (
             <div className="space-y-2">
@@ -483,20 +570,31 @@ export function AddToPlanDialog({
             </Select>
           </div>
 
-          {/* Servings Input */}
-          <div className="space-y-1.5">
-            <Label htmlFor="plan-servings">Servings (1 – 20)</Label>
-            <Input
-              id="plan-servings"
-              type="number"
-              step="0.5"
-              min="0.1"
-              max="20"
-              required
-              value={servings}
-              onChange={(e) => setServings(e.target.value)}
-            />
-          </div>
+          {/* Servings Selector */}
+          {(() => {
+            const resolvedDetails =
+              fixedRecipeId && activeRecipeId === fixedRecipeId && fixedIngredients?.length
+                ? {
+                    baseServings: fixedBaseServings ?? DEFAULT_BASE_SERVINGS,
+                    ingredients: fixedIngredients,
+                  }
+                : loadedRecipeDetails?.recipeId === activeRecipeId
+                  ? loadedRecipeDetails
+                  : undefined;
+
+            return (
+              <ServingSelector
+                id="plan-servings"
+                value={servings}
+                onChange={setServings}
+                disabled={submitting}
+                ingredients={resolvedDetails?.ingredients}
+                baseServings={resolvedDetails?.baseServings ?? DEFAULT_BASE_SERVINGS}
+                loadingIngredients={Boolean(activeRecipeId) && loadingIngredients && !resolvedDetails}
+                showIngredientsPreview={Boolean(activeRecipeId)}
+              />
+            );
+          })()}
 
           <DialogFooter className="gap-2 sm:gap-2 pt-2 border-t">
             <Button
@@ -509,7 +607,11 @@ export function AddToPlanDialog({
             </Button>
             <Button
               type="submit"
-              disabled={submitting || (!selectedRecipe && !fixedRecipeId)}
+              disabled={
+                submitting ||
+                (!selectedRecipe && !fixedRecipeId) ||
+                !validateServingsInput(servings).valid
+              }
               className="gap-2"
             >
               {submitting ? (

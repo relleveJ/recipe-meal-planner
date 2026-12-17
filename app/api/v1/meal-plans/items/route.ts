@@ -11,7 +11,7 @@ const postItemSchema = z.object({
   slot: z.enum(["breakfast", "lunch", "dinner", "snack"]),
   servings: z
     .number()
-    .min(0.1, "Servings must be greater than 0")
+    .min(1, "Minimum is 1 serving")
     .max(20, "Servings cannot exceed 20"),
 });
 

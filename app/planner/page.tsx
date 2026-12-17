@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import {
   Card,
@@ -50,12 +50,20 @@ import {
   GlassWater,
   Heart,
   CheckCircle2,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { mondayOf, addDays, weekDates } from "@/lib/dates";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 import { CalendarMonthDialog } from "@/components/calendar-month-dialog";
 import { WeekIndicator, getLocalTodayStr } from "@/components/week-indicator";
+import { ServingSelector } from "@/components/serving-selector";
+import {
+  DEFAULT_BASE_SERVINGS,
+  clampServings,
+  formatServingNumber,
+  validateServingsInput,
+} from "@/lib/serving-scale";
 import type { DayCalorieStatus } from "@/lib/planner-constants";
 
 type MealItem = {
@@ -250,6 +258,20 @@ function PlannerContent() {
   const [clearWeekOpen, setClearWeekOpen] = useState(false);
   const [deletingMeal, setDeletingMeal] = useState(false);
 
+  // Weekly Plan Email state
+  const [emailingPlan, setEmailingPlan] = useState(false);
+
+  // Servings edit ingredient preview cache
+  const servingsRecipeCache = useRef<
+    Map<string, { baseServings: number; ingredients: { name: string; measure: string }[] }>
+  >(new Map());
+  const [servingsPreviewRecipe, setServingsPreviewRecipe] = useState<{
+    recipeId: string;
+    baseServings: number;
+    ingredients: { name: string; measure: string }[];
+  } | null>(null);
+  const [loadingServingsRecipe, setLoadingServingsRecipe] = useState(false);
+
   async function loadOwnRecipes() {
     if (ownRecipesList.length > 0) return;
     setLoadingOwnRecipes(true);
@@ -337,7 +359,63 @@ function PlannerContent() {
   function openServingsDialog(item: MealItem) {
     setEditingItem(item);
     setEditAction("servings");
-    setTargetServings(String(item.servings));
+    setTargetServings(formatServingNumber(clampServings(Number(item.servings) || 1)));
+
+    const cached = servingsRecipeCache.current.get(item.recipe_id);
+    if (cached) {
+      setServingsPreviewRecipe({ recipeId: item.recipe_id, ...cached });
+      setLoadingServingsRecipe(false);
+      return;
+    }
+
+    setServingsPreviewRecipe(null);
+    setLoadingServingsRecipe(true);
+    fetch(`/api/v1/recipes/${encodeURIComponent(item.recipe_id)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.recipe) return;
+        const details = {
+          baseServings:
+            Number(data.nutrition?.servings) ||
+            Number(data.recipe.servings) ||
+            DEFAULT_BASE_SERVINGS,
+          ingredients: (data.recipe.ingredients ?? []) as { name: string; measure: string }[],
+        };
+        servingsRecipeCache.current.set(item.recipe_id, details);
+        setServingsPreviewRecipe({ recipeId: item.recipe_id, ...details });
+      })
+      .catch(() => {})
+      .finally(() => setLoadingServingsRecipe(false));
+  }
+
+  async function handleEmailWeeklyPlan() {
+    if (emailingPlan) return;
+    if (items.length === 0) {
+      toast.info("Add at least one meal to this week's plan before emailing it.");
+      return;
+    }
+
+    setEmailingPlan(true);
+    try {
+      const res = await fetch("/api/v1/emails/send-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ week: currentMonday, mode: "planner" }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Could not send the email");
+      }
+
+      toast.success("Weekly meal plan emailed to your account!");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "We could not send the email. Please try again.";
+      toast.error(msg);
+    } finally {
+      setEmailingPlan(false);
+    }
   }
 
   function openReplaceDialog(item: MealItem) {
@@ -379,13 +457,13 @@ function PlannerContent() {
         body.date = targetDate;
         body.slot = targetSlot;
       } else if (editAction === "servings") {
-        const s = parseFloat(targetServings);
-        if (isNaN(s) || s <= 0 || s > 20) {
-          toast.error("Servings must be between 0.1 and 20");
+        const validation = validateServingsInput(targetServings);
+        if (!validation.valid || validation.value === null) {
+          toast.error(validation.error || "Servings must be between 1 and 20");
           setSavingAction(false);
           return;
         }
-        body.servings = s;
+        body.servings = validation.value;
       } else if (editAction === "replace") {
         if (!selectedReplaceRecipe) {
           toast.error("Please choose a replacement recipe");
@@ -482,6 +560,26 @@ function PlannerContent() {
               <span>Grocery List</span>
             </Button>
           </Link>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleEmailWeeklyPlan}
+            disabled={emailingPlan || loading || items.length === 0}
+            title={
+              items.length === 0
+                ? "Add at least one meal to email your weekly plan"
+                : "Email this week's schedule to your registered address"
+            }
+            className="gap-1.5 shadow-2xs"
+          >
+            {emailingPlan ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Mail className="size-4" />
+            )}
+            <span>{emailingPlan ? "Sending..." : "Email me this week's plan"}</span>
+          </Button>
           {items.length > 0 && (
             <Button
               variant="outline"
@@ -998,17 +1096,25 @@ function PlannerContent() {
           )}
 
           {/* Servings Fields */}
-          {editAction === "servings" && (
-            <div className="space-y-2 py-2">
-              <Label htmlFor="edit-servings">Servings (0.1 – 20)</Label>
-              <Input
+          {editAction === "servings" && editingItem && (
+            <div className="py-2">
+              <ServingSelector
                 id="edit-servings"
-                type="number"
-                step="0.5"
-                min="0.1"
-                max="20"
                 value={targetServings}
-                onChange={(e) => setTargetServings(e.target.value)}
+                onChange={setTargetServings}
+                disabled={savingAction}
+                ingredients={
+                  servingsPreviewRecipe?.recipeId === editingItem.recipe_id
+                    ? servingsPreviewRecipe.ingredients
+                    : undefined
+                }
+                baseServings={
+                  servingsPreviewRecipe?.recipeId === editingItem.recipe_id
+                    ? servingsPreviewRecipe.baseServings
+                    : DEFAULT_BASE_SERVINGS
+                }
+                loadingIngredients={loadingServingsRecipe}
+                showIngredientsPreview
               />
             </div>
           )}
@@ -1158,7 +1264,8 @@ function PlannerContent() {
               onClick={handleSaveAction}
               disabled={
                 savingAction ||
-                (editAction === "replace" && !selectedReplaceRecipe)
+                (editAction === "replace" && !selectedReplaceRecipe) ||
+                (editAction === "servings" && !validateServingsInput(targetServings).valid)
               }
               className="gap-2"
             >

@@ -33,8 +33,15 @@ import {
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToPlanDialog } from "@/components/add-to-plan-dialog";
 import { DrinkDetailDialog, useDrinkDetail } from "@/components/drink-detail-dialog";
+import { ServingSelector } from "@/components/serving-selector";
 import { mondayOf } from "@/lib/dates";
 import { findAllergens } from "@/lib/diet";
+import {
+  DEFAULT_BASE_SERVINGS,
+  clampServings,
+  scaleRecipeIngredients,
+  validateServingsInput,
+} from "@/lib/serving-scale";
 import type { Recipe } from "@/lib/services/themealdb";
 import type { RecipeNutrition } from "@/lib/nutrition";
 import type { DrinkSummary } from "@/lib/services/thecocktaildb";
@@ -52,6 +59,7 @@ function RecipeDetailContent({ params }: PageProps) {
   const [userAllergens, setUserAllergens] = useState<string[]>([]);
   const [isFavorite, setIsFavorite] = useState(false);
   const [isCompletedInPlan, setIsCompletedInPlan] = useState(false);
+  const [servingsInput, setServingsInput] = useState<string>("4");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -84,6 +92,11 @@ function RecipeDetailContent({ params }: PageProps) {
         const data = await recipeRes.json();
         setRecipe(data.recipe);
         setNutrition(data.nutrition);
+        const initialBase =
+          Number(data.nutrition?.servings) ||
+          Number(data.recipe?.servings) ||
+          DEFAULT_BASE_SERVINGS;
+        setServingsInput(String(clampServings(initialBase)));
 
         if (profileRes && profileRes.ok) {
           const profData = await profileRes.json();
@@ -199,6 +212,13 @@ function RecipeDetailContent({ params }: PageProps) {
                 <AddToPlanDialog
                   recipeId={recipe.id}
                   recipeTitle={recipe.title}
+                  recipeImage={recipe.image}
+                  defaultServings={
+                    validateServingsInput(servingsInput).value ??
+                    clampServings(nutrition?.servings ?? DEFAULT_BASE_SERVINGS)
+                  }
+                  baseServings={nutrition?.servings ?? DEFAULT_BASE_SERVINGS}
+                  ingredients={recipe.ingredients}
                 />
                 <FavoriteButton
                   recipeId={recipe.id}
@@ -357,16 +377,44 @@ function RecipeDetailContent({ params }: PageProps) {
                 <Utensils className="size-4 text-primary" />
                 <span>Ingredients</span>
               </CardTitle>
+              <CardDescription>
+                Adjust servings below to recalculate ingredient quantities.
+              </CardDescription>
             </CardHeader>
-            <CardContent>
-              <ul className="divide-y text-sm">
-                {recipe.ingredients.map((ing, i) => (
-                  <li key={i} className="flex justify-between py-2.5">
-                    <span className="font-medium text-foreground">{ing.name}</span>
-                    <span className="text-muted-foreground ml-2 text-right">{ing.measure}</span>
-                  </li>
-                ))}
-              </ul>
+            <CardContent className="space-y-4">
+              {(() => {
+                const baseYield = nutrition?.servings ?? DEFAULT_BASE_SERVINGS;
+                const parsedServings = validateServingsInput(servingsInput);
+                const activeServings = parsedServings.valid && parsedServings.value !== null
+                  ? parsedServings.value
+                  : baseYield;
+                const scaled = scaleRecipeIngredients(
+                  recipe.ingredients,
+                  baseYield,
+                  activeServings,
+                );
+                return (
+                  <>
+                    <ServingSelector
+                      id="recipe-detail-servings"
+                      label="Scale Servings"
+                      description={`Recipe base yield: ${baseYield} servings`}
+                      value={servingsInput}
+                      onChange={setServingsInput}
+                    />
+                    <ul className="divide-y text-sm border-t pt-2">
+                      {scaled.map((ing, i) => (
+                        <li key={i} className="flex justify-between gap-2 py-2.5">
+                          <span className="font-medium text-foreground">{ing.name}</span>
+                          <span className="text-muted-foreground ml-2 text-right font-mono text-xs self-center">
+                            {ing.scaledMeasure}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                );
+              })()}
             </CardContent>
           </Card>
         </div>
