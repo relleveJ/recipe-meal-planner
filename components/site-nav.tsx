@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Menu, X, UtensilsCrossed, ShieldCheck, User, LogOut, AlertTriangle, Loader2 } from "lucide-react";
+import { Menu, X, ShieldCheck, User, LogOut, AlertTriangle, Loader2 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_LINKS = [
@@ -102,18 +103,18 @@ export function SiteNav() {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-md supports-backdrop-filter:bg-background/80">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
-        <Link href="/" className="flex items-center gap-2 group">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs transition-all duration-300 group-hover:scale-105 group-hover:rotate-3 group-hover:shadow-sm">
-            <UtensilsCrossed className="size-4" />
+        <Link href="/" className="flex items-center gap-2 group shrink-0">
+          <div className="overflow-hidden rounded-xl border border-border/60 bg-[#fefaf1] px-1.5 py-0.5 shadow-2xs transition-all duration-300 group-hover:scale-105 group-hover:shadow-sm">
+            <Image
+              src="/logo.png"
+              alt="Recipe Meal Planner"
+              width={460}
+              height={326}
+              priority
+              className="h-9 sm:h-10 w-auto object-contain"
+            />
           </div>
-          <div className="flex flex-col">
-            <span className="text-base font-bold tracking-tight text-foreground leading-none transition-colors group-hover:text-primary">
-              Meal Planner
-            </span>
-            <span className="text-[10px] text-muted-foreground font-medium leading-tight">
-              Culinary & Nutrition
-            </span>
-          </div>
+          <span className="sr-only">Recipe Meal Planner</span>
         </Link>
 
         {/* Mobile theme & menu toggle */}

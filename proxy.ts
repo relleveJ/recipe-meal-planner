@@ -118,8 +118,9 @@ export const config = {
      * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization)
-     * - favicon.ico, sitemap.xml, robots.txt (metadata files)
+     * - favicon.ico, icon, apple-icon, sitemap.xml, robots.txt (metadata files)
+     * - static image assets (.png, .jpg, .jpeg, .svg, .webp, .ico)
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+    "/((?!api|_next/static|_next/image|favicon\\.ico|icon|apple-icon|sitemap\\.xml|robots\\.txt|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
   ],
 };
