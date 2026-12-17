@@ -414,8 +414,8 @@ function GroceryContent() {
 
       {/* Printable Header (Visible ONLY on print) */}
       <div className="hidden print:block mb-6 border-b pb-4">
-        <h1 className="text-2xl font-bold">Recipe and Meal Planner - Grocery List</h1>
-        <p className="text-sm text-gray-600">Week of {formatWeekRange(currentMonday)}</p>
+        <h1 className="text-2xl font-bold print:text-black">Recipe and Meal Planner - Grocery List</h1>
+        <p className="text-sm text-muted-foreground print:text-neutral-600">Week of {formatWeekRange(currentMonday)}</p>
       </div>
 
       {/* Loading State */}

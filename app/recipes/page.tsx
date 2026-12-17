@@ -801,7 +801,7 @@ export default function RecipesPage() {
                     )}
                     <CardHeader className="flex-1 p-4 pb-2">
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <Badge variant="outline" className="text-[10px] text-blue-600 border-blue-200 bg-blue-50/50">
+                        <Badge variant="outline" className="text-[10px] text-blue-600 dark:text-blue-400 border-blue-500/30 bg-blue-500/10">
                           Non-Alcoholic
                         </Badge>
                         {drink.glass && (

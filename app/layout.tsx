@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           attribute="class"
           defaultTheme="system"
           enableSystem
-          disableTransitionOnChange
+          storageKey="theme"
         >
           <Suspense>
             <SiteNav />

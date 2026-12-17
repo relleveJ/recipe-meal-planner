@@ -51,7 +51,9 @@ import {
   History,
   CheckCircle2,
   XCircle,
+  Palette,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 const ALLOWED_ALLERGENS = [
   "peanut",
   "tree nut",
@@ -520,6 +522,24 @@ export default function ProfilePage() {
             </Button>
           </CardFooter>
         </form>
+      </Card>
+
+      {/* Appearance Card (Light / Dark / System) */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-xl flex items-center gap-2">
+                <Palette className="size-5 text-primary" />
+                <span>Appearance</span>
+              </CardTitle>
+              <CardDescription>
+                Choose Light Mode, Dark Mode, or follow your device&apos;s System Default.
+              </CardDescription>
+            </div>
+            <ThemeToggle variant="segmented" />
+          </div>
+        </CardHeader>
       </Card>
 
       {/* Change Password Card (FR-04) */}

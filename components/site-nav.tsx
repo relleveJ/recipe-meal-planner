@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Menu, X, UtensilsCrossed, ShieldCheck, User, LogOut, AlertTriangle, Loader2 } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard" },
@@ -115,16 +116,18 @@ export function SiteNav() {
           </div>
         </Link>
 
-        {/* Mobile menu toggle */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="md:hidden"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? <X /> : <Menu />}
-        </Button>
+        {/* Mobile theme & menu toggle */}
+        <div className="flex items-center gap-1 md:hidden">
+          <ThemeToggle variant="dropdown" />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <X /> : <Menu />}
+          </Button>
+        </div>
 
         {/* Desktop nav */}
         <div className="hidden items-center gap-1 md:flex">
@@ -164,6 +167,7 @@ export function SiteNav() {
           )}
 
           <div className="ml-2 flex items-center gap-2 border-l pl-3">
+            <ThemeToggle variant="dropdown" />
             {!loading &&
               (user ? (
                 <div className="flex items-center gap-2">
@@ -237,6 +241,11 @@ export function SiteNav() {
                 <span>Admin Dashboard</span>
               </Link>
             )}
+
+            <div className="mt-2 border-t pt-3 flex items-center justify-between gap-2 px-1">
+              <span className="text-xs font-medium text-muted-foreground">Theme</span>
+              <ThemeToggle variant="segmented" />
+            </div>
 
             <div className="mt-2 border-t pt-2">
               {!loading &&
