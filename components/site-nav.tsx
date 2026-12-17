@@ -103,17 +103,23 @@ export function SiteNav() {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-md supports-backdrop-filter:bg-background/80">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
-        <Link href="/" className="flex items-center gap-2 group shrink-0">
-          <div className="overflow-hidden rounded-xl border border-border/60 bg-[#fefaf1] px-1.5 py-0.5 shadow-2xs transition-all duration-300 group-hover:scale-105 group-hover:shadow-sm">
-            <Image
-              src="/logo.png"
-              alt="Recipe Meal Planner"
-              width={460}
-              height={326}
-              priority
-              className="h-9 sm:h-10 w-auto object-contain"
-            />
-          </div>
+        <Link href="/" className="flex items-center gap-2 group shrink-0 py-0.5">
+          <Image
+            src="/logo-transparent.png"
+            alt="Recipe Meal Planner"
+            width={460}
+            height={316}
+            priority
+            className="h-9 sm:h-10 w-auto object-contain block dark:hidden transition-transform duration-300 group-hover:scale-105"
+          />
+          <Image
+            src="/logo-dark-transparent.png"
+            alt="Recipe Meal Planner"
+            width={460}
+            height={316}
+            priority
+            className="h-9 sm:h-10 w-auto object-contain hidden dark:block transition-transform duration-300 group-hover:scale-105"
+          />
           <span className="sr-only">Recipe Meal Planner</span>
         </Link>
 
